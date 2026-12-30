@@ -1,4 +1,5 @@
-from main import PoemParser
+from parser import PoemParser
+
 from models import Poem, Stanza, Verse
 
 
