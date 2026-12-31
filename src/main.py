@@ -7,11 +7,13 @@ from models import (
     GrammaticalCategory,
     Poem,
     PoemAnalysis,
+    RhymeGender,
     SyllableMode,
     Token,
 )
 from phonetic_engine import enrich_poem_phonetics, lexique_to_ipa
 from prosody import count_verse_syllables
+from rhyme_analyzer import analyze_rhymes
 from tokenizer import tokenize_poem
 
 DEFAULT_POEM_PATH = "../tests/poem_test.txt"
@@ -42,7 +44,8 @@ def analyze_poem_text(source_text: str) -> PoemAnalysis:
         for token in verse.tokens
     ]
     lexical = analyze(all_tokens)
-    return PoemAnalysis(poem=poem, lexical=lexical)
+    rhymes = analyze_rhymes(poem)
+    return PoemAnalysis(poem=poem, lexical=lexical, rhymes=rhymes)
 
 
 def analyze_poem_file(file_path: str | Path) -> PoemAnalysis:
@@ -64,6 +67,14 @@ def _format_top_freq(freq: dict[str, int], top_n: int) -> str:
     return ", ".join(f"{word} ({count})" for word, count in items)
 
 
+def _format_rhyme_genders(genders: set[RhymeGender]) -> str:
+    if genders == {RhymeGender.FEMININE}:
+        return "féminine"
+    if genders == {RhymeGender.MASCULINE}:
+        return "masculine"
+    return "mixte (F/M)"
+
+
 def format_analysis(
     analysis: PoemAnalysis,
     top_n: int = 10,
@@ -72,6 +83,11 @@ def format_analysis(
     lines = ["=== Analyse du poème ==="]
     poem = analysis.poem
     all_verses = [verse for stanza in poem.stanzas for verse in stanza.verses]
+    rhyme_by_verse = (
+        {vr.verse_index: vr for vr in analysis.rhymes.verse_rhymes}
+        if analysis.rhymes is not None
+        else {}
+    )
 
     if not all_verses:
         lines.append("Poème vide.")
@@ -92,9 +108,12 @@ def format_analysis(
                     )
                 else:
                     syll_label = f"{syll_info.nb_syll} syll."
+                rhyme_suffix = ""
+                if verse.index in rhyme_by_verse:
+                    rhyme_suffix = f"  [{rhyme_by_verse[verse.index].label}]"
                 lines.append(
                     f"  {verse.index:>{idx_width}} | "
-                    f"{verse.text:<{text_width}}  ({syll_label})"
+                    f"{verse.text:<{text_width}}  ({syll_label}){rhyme_suffix}"
                 )
                 phon_tokens = [
                     _format_token_phon(token)
@@ -102,6 +121,32 @@ def format_analysis(
                     if token.pos != GrammaticalCategory.PUNCT
                 ]
                 lines.append(f"{phon_prefix}{' '.join(phon_tokens)}")
+
+    if analysis.rhymes is not None:
+        rhymes = analysis.rhymes
+        lines.extend(
+            [
+                "",
+                "=== Analyse des rimes ===",
+                f"Schéma         : {rhymes.scheme or 'aucun'}",
+            ]
+        )
+        for idx, (stanza_scheme, pattern) in enumerate(
+            zip(rhymes.stanza_schemes, rhymes.stanza_patterns), start=1
+        ):
+            lines.append(
+                f"Strophe {idx:<6} : {stanza_scheme or 'vide'} ({pattern.value})"
+            )
+        for group in rhymes.groups:
+            indexes = ", ".join(str(i) for i in group.verse_indexes)
+            words = ", ".join(group.words)
+            gender_label = _format_rhyme_genders(group.genders)
+            identical = ", identique" if group.has_identical_words else ""
+            lines.append(
+                f"  {group.label} [{lexique_to_ipa(group.sound)}] : "
+                f"vers {indexes} ({words}) — "
+                f"{group.quality.value}, {gender_label}{identical}"
+            )
 
     lex = analysis.lexical
     lines.extend(

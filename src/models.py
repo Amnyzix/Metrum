@@ -88,7 +88,57 @@ class VerseSyllables:
     token_syllables: list[int | None] = field(default_factory=list)
 
 
+class RhymeGender(Enum):
+    MASCULINE = "masculine"
+    FEMININE = "feminine"
+
+
+class RhymeQuality(Enum):
+    POOR = "pauvre"
+    SUFFICIENT = "suffisante"
+    RICH = "riche"
+
+
+class StanzaRhymePattern(Enum):
+    COUPLET = "suivies"
+    ALTERNATING = "croisées"
+    ENCLOSED = "embrassées"
+    MONORHYME = "monorimes"
+    OTHER = "libre"
+
+
+@dataclass
+class VerseRhyme:
+    verse_index: int
+    word: str | None
+    phon: str | None
+    rhyme_sound: str | None
+    gender: RhymeGender | None
+    label: str
+
+
+@dataclass
+class RhymeGroup:
+    label: str
+    sound: str
+    verse_indexes: list[int]
+    words: list[str]
+    quality: RhymeQuality
+    genders: set[RhymeGender]
+    has_identical_words: bool = False
+
+
+@dataclass
+class RhymeAnalysis:
+    verse_rhymes: list[VerseRhyme]
+    groups: list[RhymeGroup]
+    scheme: str
+    stanza_schemes: list[str]
+    stanza_patterns: list[StanzaRhymePattern]
+
+
 @dataclass
 class PoemAnalysis:
     poem: Poem
     lexical: LexicalAnalysis
+    rhymes: RhymeAnalysis | None = None

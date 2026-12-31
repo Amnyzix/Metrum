@@ -38,6 +38,8 @@ def test_analyze_poem_text():
     assert lex.nb_words == 14
     assert lex.nb_punctuation == 0
     assert lex.nb_distinct_words == 12
+    assert analysis.rhymes is not None
+    assert analysis.rhymes.scheme == "-- --"
 
 
 def test_analyze_poem_file():
@@ -45,6 +47,7 @@ def test_analyze_poem_file():
 
     assert analysis.poem.stanzas
     assert analysis.lexical.nb_tokens >= analysis.lexical.nb_words
+    assert analysis.rhymes is not None
 
 
 def test_format_analysis_displays_verses_phonetics_syllables_and_lexical():
@@ -62,7 +65,9 @@ def test_format_analysis_displays_verses_phonetics_syllables_and_lexical():
     assert "lə vɑ̃ sufl" in output_metric
     assert "Les feuilles tombent" in output_metric
     assert "le fœj tɔ̃b" in output_metric
-    assert "(4 syll.)" in output_metric
+    assert "(4 syll.)  [-]" in output_metric
+    assert "=== Analyse des rimes ===" in output_metric
+    assert "Schéma         : -- --" in output_metric
     assert "=== Analyse lexicale ===" in output_metric
     assert "Tokens         : 14" in output_metric
     assert "Mots           : 14" in output_metric
