@@ -1,23 +1,27 @@
-from spacy.lang.fr import French
+import spacy
 
-from models import Token, TokenType
+from models import GrammaticalCategory, Token
 
-nlp = French()
+nlp = spacy.load("fr_core_news_sm")
 
 
-def tokenize(verse):
+def tokenize(verse: str) -> list[Token]:
     tokens = []
     doc = nlp(verse)
     i = 1
     for token in doc:
         if token.text.strip() != "":
-            if token.is_punct:
-                tokens.append(
-                    Token(token=token.text, token_type=TokenType.PUNCTUATION, index=i)
+            pos = token.pos_
+            tokens.append(
+                Token(
+                    token=token.text,
+                    index=i,
+                    pos=GrammaticalCategory[pos],
+                    lemma=token.lemma_,
                 )
-            else:
-                tokens.append(
-                    Token(token=token.text, token_type=TokenType.WORD, index=i)
-                )
+            )
             i += 1
     return tokens
+
+
+print(tokenize("Lorsqu'elles chantaient doucement."))

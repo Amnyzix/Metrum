@@ -21,13 +21,29 @@ class Poem:
     title: str | None = None
 
 
-class TokenType(Enum):
-    WORD = auto()
-    PUNCTUATION = auto()
+class GrammaticalCategory(Enum):
+    ADJ = auto()
+    ADP = auto()
+    ADV = auto()
+    AUX = auto()
+    CCONJ = auto()
+    DET = auto()
+    INTJ = auto()
+    NOUN = auto()
+    NUM = auto()
+    PART = auto()
+    PRON = auto()
+    PROPN = auto()
+    PUNCT = auto()
+    SCONJ = auto()
+    SYM = auto()
+    VERB = auto()
+    X = auto()
 
 
 @dataclass
 class Token:
     token: str
-    token_type: TokenType
     index: int
+    pos: GrammaticalCategory
+    lemma: str | None = None

@@ -1,63 +1,116 @@
-from models import TokenType
+from models import GrammaticalCategory
 from tokenizer import tokenize
 
 
-def valid_tokens_text(tokens, wanted_tokens):
-    return [token.token for token in tokens] == wanted_tokens
-
-
-def valid_tokens_indexation(tokens, nb_wanted_indexes):
-    if len(tokens) != nb_wanted_indexes:
-        return False
-
-    return tokens[0].index == 1 and all(
-        token.index == i + 1 for i, token in enumerate(tokens)
-    )
-
-
 def test_tokenize_words():
-    verse = "Toi qui oubliais le monde autour"
-    tokens = tokenize(verse)
-    assert all(token.token_type == TokenType.WORD for token in tokens)
-    assert valid_tokens_text(
-        tokens, ["Toi", "qui", "oubliais", "le", "monde", "autour"]
-    )
-    assert valid_tokens_indexation(tokens, 6)
+    tokens = tokenize("Toi qui oubliais le monde autour")
+
+    assert [token.token for token in tokens] == [
+        "Toi",
+        "qui",
+        "oubliais",
+        "le",
+        "monde",
+        "autour",
+    ]
+    assert [token.pos for token in tokens] == [
+        GrammaticalCategory.PRON,
+        GrammaticalCategory.PRON,
+        GrammaticalCategory.VERB,
+        GrammaticalCategory.DET,
+        GrammaticalCategory.NOUN,
+        GrammaticalCategory.ADV,
+    ]
+    assert [token.lemma for token in tokens] == [
+        "toi",
+        "qui",
+        "oublier",
+        "le",
+        "monde",
+        "autour",
+    ]
 
 
 def test_tokenize_punctuation():
-    verse = ", ? . : ; ... !"
-    tokens = tokenize(verse)
-    assert all(token.token_type == TokenType.PUNCTUATION for token in tokens)
-    assert valid_tokens_text(tokens, [",", "?", ".", ":", ";", "...", "!"])
-    assert valid_tokens_indexation(tokens, 7)
+    tokens = tokenize(", ? . : ; ... !")
+
+    assert [token.token for token in tokens] == [",", "?", ".", ":", ";", "...", "!"]
+    assert all(token.pos == GrammaticalCategory.PUNCT for token in tokens)
 
 
 def test_tokenize_hyphen():
-    verse = "arc-en-ciel"
-    tokens = tokenize(verse)
-    assert valid_tokens_text(tokens, ["arc-en-ciel"])
-    assert valid_tokens_indexation(tokens, 1)
+    tokens = tokenize("arc-en-ciel")
+
+    assert [token.token for token in tokens] == ["arc-en-ciel"]
+    assert tokens[0].lemma == "arc-en-ciel"
 
 
 def test_tokenize_empty_verse():
-    verse = ""
-    tokens = tokenize(verse)
-    assert len(tokens) == 0
+    assert tokenize("") == []
+
+
+def test_tokenize_elision():
+    tokens = tokenize("Lorsqu'elles chantaient doucement.")
+
+    assert [token.token for token in tokens] == [
+        "Lorsqu'",
+        "elles",
+        "chantaient",
+        "doucement",
+        ".",
+    ]
+    assert [token.pos for token in tokens] == [
+        GrammaticalCategory.SCONJ,
+        GrammaticalCategory.PRON,
+        GrammaticalCategory.VERB,
+        GrammaticalCategory.ADV,
+        GrammaticalCategory.PUNCT,
+    ]
+    assert [token.lemma for token in tokens] == [
+        "lorsque",
+        "lui",
+        "chanter",
+        "doucement",
+        ".",
+    ]
+
+
+def test_tokenize_multiple_spaces():
+    tokens = tokenize("Me manquent  ces moments")
+
+    assert [token.token for token in tokens] == ["Me", "manquent", "ces", "moments"]
+    assert all(token.token.strip() != "" for token in tokens)
 
 
 def test_token_indexes():
-    verse = "Lorsqu'elle rentrait dans la pièce."
-    tokens = tokenize(verse)
-    assert valid_tokens_text(
-        tokens, ["Lorsqu'", "elle", "rentrait", "dans", "la", "pièce", "."]
-    )
-    assert valid_tokens_indexation(tokens, 7)
+    tokens = tokenize("Les oiseaux chantaient doucement.")
+
+    assert [token.index for token in tokens] == [1, 2, 3, 4, 5]
 
 
-def test_multiple_spaces():
-    verse = "Me manquent  ces moments"
+def test_tokenize_grammatical_categories():
+    tokens = tokenize("Les oiseaux chantaient doucement.")
+
+    expected = [
+        (GrammaticalCategory.DET, "le"),
+        (GrammaticalCategory.NOUN, "oiseau"),
+        (GrammaticalCategory.VERB, "chanter"),
+        (GrammaticalCategory.ADV, "doucement"),
+        (GrammaticalCategory.PUNCT, "."),
+    ]
+
+    assert [(token.pos, token.lemma) for token in tokens] == expected
+
+
+def test_tokenize_preserves_original_tokens():
+    verse = "Les oiseaux chantaient doucement."
     tokens = tokenize(verse)
-    assert all(token.token.strip() != "" for token in tokens)
-    assert valid_tokens_text(tokens, ["Me", "manquent", "ces", "moments"])
-    assert valid_tokens_indexation(tokens, 4)
+
+    assert "".join(token.token for token in tokens) != verse
+    assert [token.token for token in tokens] == [
+        "Les",
+        "oiseaux",
+        "chantaient",
+        "doucement",
+        ".",
+    ]
