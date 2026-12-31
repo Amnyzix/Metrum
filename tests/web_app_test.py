@@ -30,6 +30,10 @@ def test_index_serves_html():
     assert "margin-content" in response.text
     assert 'data-tab="rhymes"' in response.text
     assert 'data-tab="lexical"' in response.text
+    assert 'data-tab="synonyms"' not in response.text
+    assert "context-menu" in response.text
+    assert "synonyms-panel" in response.text
+    assert "synonyms-back-btn" in response.text
     assert "Syllabes" in response.text
     assert "Rimes" in response.text
     assert "status-text" not in response.text
@@ -106,3 +110,93 @@ def test_analyze_tolerant_vs_strict_rhymes():
     assert res_strict.status_code == 200
     assert res_tol.json()["rhymes"]["scheme"] == "AA"
     assert res_strict.json()["rhymes"]["scheme"] == "--"
+
+
+def test_synonyms_endpoint_with_syllable_filter():
+    verse = "Une sombre forêt où la nuit se repose"
+    res_all = client.post(
+        "/api/synonyms",
+        json={
+            "text": verse,
+            "line_number": 1,
+            "char_offset": 5,
+            "syllable_mode": "metric",
+        },
+    )
+    assert res_all.status_code == 200
+    data_all = res_all.json()
+    assert data_all["found"] is True
+    assert data_all["original_word"] == "sombre"
+    assert data_all["replace_start"] == 4
+    assert data_all["replace_end"] == 10
+    assert data_all["original_verse_syllables"] == 12
+    assert data_all["is_verse_end"] is False
+    assert data_all["pos"] == "adjectif"
+    assert 12 in data_all["available_verse_syllables"]
+    assert data_all["candidates"]
+
+    res_12 = client.post(
+        "/api/synonyms",
+        json={
+            "text": verse,
+            "line_number": 1,
+            "char_offset": 5,
+            "syllable_mode": "metric",
+            "target_verse_syllables": 12,
+        },
+    )
+    assert res_12.status_code == 200
+    data_12 = res_12.json()
+    assert data_12["found"] is True
+    assert data_12["candidates"]
+    assert all(cand["verse_syllables"] == 12 for cand in data_12["candidates"])
+
+
+def test_synonyms_endpoint_verse_end_and_missing_line():
+    poem = "Une sombre forêt où la nuit se repose\nEt le calme descend."
+    res_end = client.post(
+        "/api/synonyms",
+        json={
+            "text": poem,
+            "line_number": 1,
+            "char_offset": 35,
+            "syllable_mode": "metric",
+            "tolerant_rhymes": True,
+        },
+    )
+    assert res_end.status_code == 200
+    data_end = res_end.json()
+    assert data_end["found"] is True
+    assert data_end["original_word"] == "repose"
+    assert data_end["is_verse_end"] is True
+    assert data_end["original_rhyme_ipa"] is not None
+    assert isinstance(data_end["has_same_rhyme"], bool)
+
+    res_same_rhyme = client.post(
+        "/api/synonyms",
+        json={
+            "text": poem,
+            "line_number": 1,
+            "char_offset": 35,
+            "syllable_mode": "metric",
+            "require_same_rhyme": True,
+        },
+    )
+    assert res_same_rhyme.status_code == 200
+    data_same = res_same_rhyme.json()
+    assert data_same["found"] is True
+    assert all(cand["keeps_rhyme"] is True for cand in data_same["candidates"])
+
+    res_missing = client.post(
+        "/api/synonyms",
+        json={"text": poem, "line_number": 99, "char_offset": 0},
+    )
+    assert res_missing.status_code == 200
+    assert res_missing.json() == {"found": False, "candidates": []}
+
+    res_blank = client.post(
+        "/api/synonyms",
+        json={"text": f"{poem}\n\nEncore un vers", "line_number": 3, "char_offset": 0},
+    )
+    assert res_blank.status_code == 200
+    assert res_blank.json() == {"found": False, "candidates": []}

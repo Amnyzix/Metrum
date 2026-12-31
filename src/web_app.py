@@ -16,10 +16,12 @@ from models import (
     RhymeGender,
     SyllableMode,
     Token,
+    Verse,
 )
 from phonetic_engine import enrich_poem_phonetics, lexique_to_ipa
 from prosody import count_verse_syllables
-from rhyme_analyzer import analyze_rhymes
+from rhyme_analyzer import analyze_rhymes, extract_rhyme_sound
+from synonym_engine import find_synonyms
 from tokenizer import tokenize_poem
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -34,6 +36,70 @@ class AnalyzeRequest(BaseModel):
     title: str = ""
     syllable_mode: Literal["metric", "oral"] = "metric"
     tolerant_rhymes: bool = True
+
+
+class SynonymsRequest(BaseModel):
+    text: str
+    line_number: int
+    char_offset: int
+    syllable_mode: Literal["metric", "oral"] = "metric"
+    tolerant_rhymes: bool = True
+    target_verse_syllables: int | None = None
+    require_same_rhyme: bool = False
+    limit: int = 30
+
+
+_POS_FR_LABELS: dict[GrammaticalCategory, str] = {
+    GrammaticalCategory.ADJ: "adjectif",
+    GrammaticalCategory.ADP: "préposition",
+    GrammaticalCategory.ADV: "adverbe",
+    GrammaticalCategory.AUX: "auxiliaire",
+    GrammaticalCategory.CCONJ: "conjonction",
+    GrammaticalCategory.DET: "déterminant",
+    GrammaticalCategory.INTJ: "interjection",
+    GrammaticalCategory.NOUN: "nom",
+    GrammaticalCategory.NUM: "numéral",
+    GrammaticalCategory.PART: "particule",
+    GrammaticalCategory.PRON: "pronom",
+    GrammaticalCategory.PROPN: "nom propre",
+    GrammaticalCategory.PUNCT: "ponctuation",
+    GrammaticalCategory.SCONJ: "conjonction",
+    GrammaticalCategory.SYM: "symbole",
+    GrammaticalCategory.VERB: "verbe",
+    GrammaticalCategory.X: "autre",
+}
+
+
+def _find_token_at_offset(
+    raw_line: str, verse: Verse, char_offset: int
+) -> tuple[Token, int, int] | None:
+    """Repère le token non-ponctuation couvrant ``char_offset`` dans la ligne."""
+    leading_spaces = len(raw_line) - len(raw_line.lstrip())
+    cursor = 0
+    boundary_match: tuple[Token, int, int] | None = None
+
+    for tok in verse.tokens:
+        pos = verse.text.find(tok.token, cursor)
+        if pos == -1:
+            pos = verse.text.lower().find(tok.token.lower(), cursor)
+        if pos == -1:
+            continue
+
+        start = pos
+        end = pos + len(tok.token)
+        cursor = end
+
+        if tok.pos == GrammaticalCategory.PUNCT:
+            continue
+
+        line_start = leading_spaces + start
+        line_end = leading_spaces + end
+        if line_start <= char_offset < line_end:
+            return tok, line_start, line_end
+        if char_offset == line_end and boundary_match is None:
+            boundary_match = (tok, line_start, line_end)
+
+    return boundary_match
 
 
 @lru_cache(maxsize=32)
@@ -158,6 +224,99 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
             "top_words": _top_freq(lexical.word_freq),
             "top_lemmas": _top_freq(lexical.lemma_freq),
         },
+    }
+
+
+@app.post("/api/synonyms")
+def synonyms_endpoint(payload: SynonymsRequest) -> dict:
+    raw_lines = payload.text.split("\n")
+    if payload.line_number < 1 or payload.line_number > len(raw_lines):
+        return {"found": False, "candidates": []}
+
+    poem, _ = _analyze_enriched_poem(payload.text)
+    verse = next(
+        (
+            v
+            for stanza in poem.stanzas
+            for v in stanza.verses
+            if v.line_number == payload.line_number
+        ),
+        None,
+    )
+    if verse is None:
+        return {"found": False, "candidates": []}
+
+    raw_line = raw_lines[payload.line_number - 1]
+    located = _find_token_at_offset(raw_line, verse, payload.char_offset)
+    if located is None:
+        return {"found": False, "candidates": []}
+
+    target_token, replace_start, replace_end = located
+    syll_mode = SyllableMode(payload.syllable_mode)
+
+    all_result = find_synonyms(
+        verse,
+        target_token.index,
+        syllable_mode=syll_mode,
+        tolerant_rhymes=payload.tolerant_rhymes,
+        limit=200,
+    )
+
+    available_syllables = sorted(
+        {cand.verse_syllables for cand in all_result.candidates}
+    )
+    has_same_rhyme = any(
+        cand.keeps_rhyme is True for cand in all_result.candidates
+    )
+
+    original_rhyme_ipa: str | None = None
+    if all_result.is_verse_end and target_token.best_prononciation is not None:
+        rhyme_sound = extract_rhyme_sound(target_token.best_prononciation.phon)
+        if rhyme_sound is not None:
+            original_rhyme_ipa = lexique_to_ipa(rhyme_sound)
+
+    filtered = all_result.candidates
+    if payload.target_verse_syllables is not None:
+        filtered = [
+            cand
+            for cand in filtered
+            if cand.verse_syllables == payload.target_verse_syllables
+        ]
+    if payload.require_same_rhyme and all_result.is_verse_end:
+        filtered = [cand for cand in filtered if cand.keeps_rhyme is True]
+
+    limit = max(0, payload.limit)
+    candidates_out = [
+        {
+            "word": cand.word,
+            "lemma": cand.lemma,
+            "ipa": cand.ipa,
+            "word_syllables": cand.word_syllables,
+            "verse_syllables": cand.verse_syllables,
+            "delta_syllables": cand.delta_syllables,
+            "keeps_rhyme": cand.keeps_rhyme,
+            "exact_agreement": cand.exact_agreement,
+            "score": cand.score,
+        }
+        for cand in filtered[:limit]
+    ]
+
+    return {
+        "found": True,
+        "verse_index": all_result.verse_index,
+        "line_number": payload.line_number,
+        "token_index": all_result.token_index,
+        "replace_start": replace_start,
+        "replace_end": replace_end,
+        "original_word": all_result.original_word,
+        "original_lemma": all_result.original_lemma,
+        "pos": _POS_FR_LABELS.get(all_result.pos, all_result.pos.name.lower()),
+        "original_verse_syllables": all_result.original_verse_syllables,
+        "is_verse_end": all_result.is_verse_end,
+        "original_rhyme_ipa": original_rhyme_ipa,
+        "has_same_rhyme": has_same_rhyme,
+        "available_verse_syllables": available_syllables,
+        "candidates": candidates_out,
     }
 
 

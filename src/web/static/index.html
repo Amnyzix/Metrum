@@ -83,15 +83,16 @@
     <!-- Colonne gauche : Atelier d'écriture -->
     <section class="editor-pane" aria-label="Éditeur de poème">
       <div class="editor-heading">
-        <input
-          type="text"
-          id="poem-title"
-          class="poem-title-input"
-          placeholder="Titre (optionnel)..."
-          autocomplete="off"
-        />
-        <div class="book-divider"></div>
-        <div class="editor-meta" id="editor-meta">0 vers · 0 mot</div>
+        <div class="editor-heading-top">
+          <input
+            type="text"
+            id="poem-title"
+            class="poem-title-input"
+            placeholder="Titre (optionnel)..."
+            autocomplete="off"
+          />
+          <div class="editor-meta" id="editor-meta">0 vers · 0 mot</div>
+        </div>
         <div class="mode-explanation" id="mode-explanation"></div>
       </div>
 
@@ -117,68 +118,105 @@
 
     <!-- Colonne droite : Métriques -->
     <aside class="metrics-pane" aria-label="Analyse du poème">
-      <div class="analysis-tabs" role="tablist" aria-label="Onglets d'analyse" id="analysis-tabs">
-        <button
-          type="button"
-          class="tab-btn active"
-          role="tab"
-          aria-selected="true"
-          aria-controls="rhymes-card"
-          data-tab="rhymes"
-        >
-          Rimes
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          role="tab"
-          aria-selected="false"
-          aria-controls="lexical-card"
-          data-tab="lexical"
-        >
-          Lexique
-        </button>
+      <div id="analysis-view" class="analysis-view">
+        <div class="analysis-tabs" role="tablist" aria-label="Onglets d'analyse" id="analysis-tabs">
+          <button
+            type="button"
+            class="tab-btn active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="rhymes-card"
+            data-tab="rhymes"
+          >
+            Rimes
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="lexical-card"
+            data-tab="lexical"
+          >
+            Lexique
+          </button>
+        </div>
+
+        <!-- Carte Rimes -->
+        <section class="verso-card" id="rhymes-card" role="tabpanel">
+          <div class="card-head">
+            <h2 class="section-label">Schéma des rimes</h2>
+            <span class="neutral-badge" id="rhyme-patterns-summary">—</span>
+          </div>
+          <div class="scheme-strip" id="scheme-strip"></div>
+          <div class="stanza-patterns" id="stanza-patterns"></div>
+          <div class="rhyme-groups" id="rhyme-groups"></div>
+          <p class="card-hint" id="rhyme-hint">
+            Écrivez au moins deux vers pour voir apparaître les rimes.
+          </p>
+        </section>
+
+        <!-- Carte Lexique -->
+        <section class="verso-card hidden" id="lexical-card" role="tabpanel">
+          <div class="card-head">
+            <h2 class="section-label">Lexique</h2>
+            <span class="meta-italic">analyse globale</span>
+          </div>
+          <div class="lex-grid" id="lex-grid">
+            <div class="lex-stat"><strong id="stat-tokens">0</strong><span>Tokens</span></div>
+            <div class="lex-stat"><strong id="stat-words">0</strong><span>Mots</span></div>
+            <div class="lex-stat"><strong id="stat-distinct">0</strong><span>Distincts</span></div>
+            <div class="lex-stat"><strong id="stat-punct">0</strong><span>Ponct.</span></div>
+          </div>
+          <div class="freq-sections">
+            <div>
+              <div class="freq-title">Top mots</div>
+              <div class="freq-bars" id="top-words"></div>
+            </div>
+            <div>
+              <div class="freq-title">Top lemmes</div>
+              <div class="freq-bars" id="top-lemmas"></div>
+            </div>
+          </div>
+        </section>
       </div>
 
-      <!-- Carte Rimes -->
-      <section class="verso-card" id="rhymes-card" role="tabpanel">
-        <div class="card-head">
-          <h2 class="section-label">Schéma des rimes</h2>
-          <span class="neutral-badge" id="rhyme-patterns-summary">—</span>
+      <!-- Panneau contextuel de réécriture (remplace temporairement les onglets) -->
+      <section class="verso-card hidden" id="synonyms-panel" aria-label="Synonymes contextuels">
+        <div class="syn-topbar">
+          <button type="button" class="back-link-btn" id="synonyms-back-btn">← Analyse</button>
+          <span class="neutral-badge" id="syn-verse-badge">—</span>
         </div>
-        <div class="scheme-strip" id="scheme-strip"></div>
-        <div class="stanza-patterns" id="stanza-patterns"></div>
-        <div class="rhyme-groups" id="rhyme-groups"></div>
-        <p class="card-hint" id="rhyme-hint">
-          Écrivez au moins deux vers pour voir apparaître les rimes.
-        </p>
-      </section>
-
-      <!-- Carte Lexique -->
-      <section class="verso-card hidden" id="lexical-card" role="tabpanel">
-        <div class="card-head">
-          <h2 class="section-label">Lexique</h2>
-          <span class="meta-italic">analyse globale</span>
+        <div class="syn-heading">
+          <h2 class="syn-title" id="syn-title">Synonymes</h2>
+          <p class="syn-subtitle" id="syn-subtitle"></p>
         </div>
-        <div class="lex-grid" id="lex-grid">
-          <div class="lex-stat"><strong id="stat-tokens">0</strong><span>Tokens</span></div>
-          <div class="lex-stat"><strong id="stat-words">0</strong><span>Mots</span></div>
-          <div class="lex-stat"><strong id="stat-distinct">0</strong><span>Distincts</span></div>
-          <div class="lex-stat"><strong id="stat-punct">0</strong><span>Ponct.</span></div>
-        </div>
-        <div class="freq-sections">
-          <div>
-            <div class="freq-title">Top mots</div>
-            <div class="freq-bars" id="top-words"></div>
+        <div class="syn-filters">
+          <div class="syn-filter-group">
+            <span class="syn-filter-label">Syllabes du vers</span>
+            <div class="syn-pill-row" id="syn-syll-filters"></div>
           </div>
-          <div>
-            <div class="freq-title">Top lemmes</div>
-            <div class="freq-bars" id="top-lemmas"></div>
-          </div>
+          <button
+            type="button"
+            class="pill syn-rhyme-pill hidden"
+            id="syn-rhyme-filter"
+            aria-pressed="false"
+          >
+            Conserver la rime
+          </button>
         </div>
+        <div class="syn-results" id="syn-results"></div>
+        <p class="card-hint hidden" id="syn-empty"></p>
       </section>
     </aside>
   </main>
+
+  <div class="context-menu hidden" id="context-menu" role="menu">
+    <div class="context-menu-word" id="context-menu-word"></div>
+    <button type="button" class="context-menu-item" id="ctx-synonyms-btn" role="menuitem">
+      Synonymes…
+    </button>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>

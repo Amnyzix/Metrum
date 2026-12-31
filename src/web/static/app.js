@@ -34,6 +34,16 @@
     tolerantRhymes: true,
     showIpa: true,
     activeTab: "rhymes",
+    rewriteMode: false,
+    contextTarget: null,
+    synonymState: {
+      lineNumber: null,
+      charOffset: null,
+      targetVerseSyllables: null,
+      requireSameRhyme: false,
+      data: null,
+      abortController: null,
+    },
     hoverRhyme: null,
     lockedRhyme: null,
     lastData: null,
@@ -44,6 +54,7 @@
   // DOM refs
   const titleInput = document.getElementById("poem-title");
   const editorFrame = document.getElementById("editor-frame");
+  const editorScroll = document.getElementById("editor-scroll");
   const editorCenter = document.getElementById("editor-center");
   const gutterContent = document.getElementById("gutter-content");
   const backdropContent = document.getElementById("backdrop-content");
@@ -52,9 +63,27 @@
   const editorMeta = document.getElementById("editor-meta");
   const modeExplanation = document.getElementById("mode-explanation");
 
+  const analysisView = document.getElementById("analysis-view");
   const rhymesCard = document.getElementById("rhymes-card");
   const lexicalCard = document.getElementById("lexical-card");
   const tabButtons = document.querySelectorAll("#analysis-tabs [data-tab]");
+
+  const synonymsPanel = document.getElementById("synonyms-panel");
+  const synonymsBackBtn = document.getElementById("synonyms-back-btn");
+  const synVerseBadge = document.getElementById("syn-verse-badge");
+  const synTitle = document.getElementById("syn-title");
+  const synSubtitle = document.getElementById("syn-subtitle");
+  const synSyllFilters = document.getElementById("syn-syll-filters");
+  const synRhymeFilter = document.getElementById("syn-rhyme-filter");
+  const synResults = document.getElementById("syn-results");
+  const synEmpty = document.getElementById("syn-empty");
+
+  const contextMenu = document.getElementById("context-menu");
+  const contextMenuWord = document.getElementById("context-menu-word");
+  const ctxSynonymsBtn = document.getElementById("ctx-synonyms-btn");
+
+  const measureCanvas = document.createElement("canvas");
+  const measureCtx = measureCanvas.getContext("2d");
 
   const schemeStrip = document.getElementById("scheme-strip");
   const stanzaPatternsEl = document.getElementById("stanza-patterns");
@@ -407,14 +436,371 @@
     state.debounceTimer = setTimeout(runAnalyze, delay);
   }
 
+  // Context menu & contextual synonyms rewriting panel
+  const WORD_CHAR_RE = /[\p{L}\p{N}-]/u;
+
+  function hideContextMenu() {
+    contextMenu.classList.add("hidden");
+  }
+
+  function showContextMenu(clientX, clientY, word) {
+    contextMenuWord.textContent = word;
+    contextMenu.classList.remove("hidden");
+
+    const rect = contextMenu.getBoundingClientRect();
+    const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+    contextMenu.style.left = `${Math.min(Math.max(8, clientX), maxX)}px`;
+    contextMenu.style.top = `${Math.min(Math.max(8, clientY), maxY)}px`;
+  }
+
+  function getWordAtClientPoint(clientX, clientY) {
+    const rect = poemInput.getBoundingClientRect();
+    const style = getComputedStyle(poemInput);
+    const paddingTop = parseFloat(style.paddingTop) || 0;
+    const paddingLeft = parseFloat(style.paddingLeft) || 0;
+    const lineH =
+      parseFloat(getComputedStyle(editorFrame).getPropertyValue("--line-h")) ||
+      parseFloat(style.lineHeight) ||
+      32;
+
+    const relY = clientY - rect.top - paddingTop;
+    const relX = clientX - rect.left - paddingLeft;
+    if (relY < 0 || relX < 0) return null;
+
+    const lines = poemInput.value.split("\n");
+    const lineIndex = Math.floor(relY / lineH);
+    if (lineIndex < 0 || lineIndex >= lines.length) return null;
+
+    const lineText = lines[lineIndex];
+    if (!lineText) return null;
+
+    measureCtx.font =
+      style.font ||
+      `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+    const totalW = measureCtx.measureText(lineText).width;
+    if (relX > totalW) return null;
+
+    let charOffset = -1;
+    let prevW = 0;
+    for (let i = 0; i < lineText.length; i += 1) {
+      const nextW = measureCtx.measureText(lineText.slice(0, i + 1)).width;
+      if (relX >= prevW && relX < nextW) {
+        charOffset = i;
+        break;
+      }
+      prevW = nextW;
+    }
+    if (charOffset < 0 || !WORD_CHAR_RE.test(lineText[charOffset])) {
+      return null;
+    }
+
+    let start = charOffset;
+    let end = charOffset + 1;
+    while (start > 0 && WORD_CHAR_RE.test(lineText[start - 1])) {
+      start -= 1;
+    }
+    while (end < lineText.length && WORD_CHAR_RE.test(lineText[end])) {
+      end += 1;
+    }
+    const word = lineText.slice(start, end);
+    if (!word || !/[\p{L}\p{N}]/u.test(word)) return null;
+
+    return {
+      lineNumber: lineIndex + 1,
+      charOffset,
+      word,
+    };
+  }
+
+  function closeSynonymsPanel() {
+    if (state.synonymState.abortController) {
+      state.synonymState.abortController.abort();
+      state.synonymState.abortController = null;
+    }
+    state.rewriteMode = false;
+    synonymsPanel.classList.add("hidden");
+    analysisView.classList.remove("hidden");
+  }
+
+  function openSynonymsPanel(target) {
+    state.rewriteMode = true;
+    state.synonymState.lineNumber = target.lineNumber;
+    state.synonymState.charOffset = target.charOffset;
+    state.synonymState.targetVerseSyllables = null;
+    state.synonymState.requireSameRhyme = false;
+    state.synonymState.data = null;
+
+    analysisView.classList.add("hidden");
+    synonymsPanel.classList.remove("hidden");
+
+    synVerseBadge.textContent = `l. ${target.lineNumber}`;
+    synTitle.textContent = `Synonymes de « ${target.word} »`;
+    synSubtitle.textContent = "Recherche en cours…";
+    synSyllFilters.innerHTML = "";
+    synRhymeFilter.classList.add("hidden");
+    synResults.innerHTML = "";
+    synEmpty.classList.add("hidden");
+
+    fetchSynonyms();
+  }
+
+  function replaceWordInPoem(data, replacement) {
+    const lines = poemInput.value.split("\n");
+    const lineIdx = data.line_number - 1;
+    if (lineIdx < 0 || lineIdx >= lines.length) return;
+
+    const line = lines[lineIdx];
+    lines[lineIdx] =
+      line.slice(0, data.replace_start) +
+      replacement +
+      line.slice(data.replace_end);
+    poemInput.value = lines.join("\n");
+
+    updateLocalMeta();
+    closeSynonymsPanel();
+    renderEditorTracks();
+    scheduleAnalyze(0);
+    poemInput.focus();
+  }
+
+  function renderSynonymsPanel(data) {
+    if (!data || !data.found) {
+      synVerseBadge.textContent =
+        state.synonymState.lineNumber != null
+          ? `l. ${state.synonymState.lineNumber}`
+          : "—";
+      synSubtitle.textContent = "";
+      synSyllFilters.innerHTML = "";
+      synRhymeFilter.classList.add("hidden");
+      synResults.innerHTML = "";
+      synEmpty.textContent = "Aucun mot reconnu à cet emplacement.";
+      synEmpty.classList.remove("hidden");
+      return;
+    }
+
+    synVerseBadge.textContent = `Vers ${data.verse_index} · ${data.original_verse_syllables} syll.`;
+    synTitle.textContent = `Synonymes de « ${data.original_word} »`;
+    const lemmaPart =
+      data.original_lemma &&
+      data.original_lemma.toLowerCase() !== data.original_word.toLowerCase()
+        ? ` (lemme : ${data.original_lemma})`
+        : "";
+    synSubtitle.textContent = `${data.pos}${lemmaPart}`;
+
+    const counts = data.available_verse_syllables || [];
+    const pills = [
+      { value: null, label: "Tous" },
+      ...counts.map((n) => ({
+        value: n,
+        label: n === data.original_verse_syllables ? `${n} (actuel)` : `${n}`,
+      })),
+    ];
+    synSyllFilters.innerHTML = pills
+      .map((p) => {
+        const isActive = state.synonymState.targetVerseSyllables === p.value;
+        const valAttr = p.value === null ? "" : String(p.value);
+        return (
+          `<button type="button" class="syn-syll-pill${isActive ? " active" : ""}"` +
+          ` data-target-syll="${valAttr}">${escapeHtml(p.label)}</button>`
+        );
+      })
+      .join("");
+
+    synSyllFilters.querySelectorAll("[data-target-syll]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const raw = btn.dataset.targetSyll;
+        state.synonymState.targetVerseSyllables = raw === "" ? null : Number(raw);
+        fetchSynonyms();
+      });
+    });
+
+    if (data.is_verse_end) {
+      const rhymeLabel = data.original_rhyme_ipa
+        ? `Conserver la rime [${data.original_rhyme_ipa}]`
+        : "Conserver la rime";
+      synRhymeFilter.textContent = rhymeLabel;
+      synRhymeFilter.classList.remove("hidden");
+      synRhymeFilter.classList.toggle("active", state.synonymState.requireSameRhyme);
+      synRhymeFilter.setAttribute(
+        "aria-pressed",
+        String(state.synonymState.requireSameRhyme)
+      );
+      synRhymeFilter.disabled = !data.has_same_rhyme;
+    } else {
+      synRhymeFilter.classList.add("hidden");
+    }
+
+    const candidates = data.candidates || [];
+    if (!candidates.length) {
+      synResults.innerHTML = "";
+      if (state.synonymState.targetVerseSyllables !== null || state.synonymState.requireSameRhyme) {
+        synEmpty.textContent = "Aucun synonyme ne correspond à ces filtres.";
+      } else {
+        synEmpty.textContent = "Aucun synonyme trouvé dans le thésaurus.";
+      }
+      synEmpty.classList.remove("hidden");
+      return;
+    }
+
+    synEmpty.classList.add("hidden");
+    synResults.innerHTML = candidates
+      .map((cand, idx) => {
+        const deltaText =
+          cand.delta_syllables === 0
+            ? "="
+            : cand.delta_syllables > 0
+              ? `+${cand.delta_syllables}`
+              : `${cand.delta_syllables}`;
+        const deltaClass =
+          cand.delta_syllables === 0 ? "syn-delta is-even" : "syn-delta";
+        const rhymeBadge =
+          cand.keeps_rhyme === true
+            ? '<span class="syn-rhyme-badge" title="Conserve la rime du vers">rime</span>'
+            : "";
+        const agreementNote = cand.exact_agreement
+          ? ""
+          : '<span class="syn-item-note">accord approximatif</span>';
+
+        return (
+          `<button type="button" class="syn-item" data-cand-index="${idx}" title="Remplacer « ${escapeHtml(data.original_word)} » par « ${escapeHtml(cand.word)} »">` +
+          `<div class="syn-item-main">` +
+          `<div class="syn-item-word-row">` +
+          `<span class="syn-item-word">${escapeHtml(cand.word)}</span>` +
+          `<span class="syn-item-ipa">[${escapeHtml(cand.ipa)}]</span>` +
+          `</div>` +
+          `${agreementNote}` +
+          `</div>` +
+          `<div class="syn-item-meta">` +
+          `${rhymeBadge}` +
+          `<span class="syll-pill" title="Vers entier : ${cand.verse_syllables} syllabes (mot : ${cand.word_syllables})">${cand.verse_syllables}</span>` +
+          `<span class="${deltaClass}" title="Variation de syllabes du vers">${escapeHtml(deltaText)}</span>` +
+          `</div>` +
+          `</button>`
+        );
+      })
+      .join("");
+
+    synResults.querySelectorAll("[data-cand-index]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cand = candidates[Number(btn.dataset.candIndex)];
+        if (cand) {
+          replaceWordInPoem(data, cand.word);
+        }
+      });
+    });
+  }
+
+  async function fetchSynonyms() {
+    if (state.synonymState.abortController) {
+      state.synonymState.abortController.abort();
+    }
+    if (
+      !state.rewriteMode ||
+      state.synonymState.lineNumber == null ||
+      state.synonymState.charOffset == null
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    state.synonymState.abortController = controller;
+
+    try {
+      const response = await fetch("/api/synonyms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          text: poemInput.value,
+          line_number: state.synonymState.lineNumber,
+          char_offset: state.synonymState.charOffset,
+          syllable_mode: state.syllableMode,
+          tolerant_rhymes: state.tolerantRhymes,
+          target_verse_syllables: state.synonymState.targetVerseSyllables,
+          require_same_rhyme: state.synonymState.requireSameRhyme,
+          limit: 30,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (state.synonymState.abortController === controller) {
+        state.synonymState.data = data;
+        renderSynonymsPanel(data);
+      }
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      console.error("Erreur de recherche de synonymes :", err);
+      synSubtitle.textContent = "";
+      synResults.innerHTML = "";
+      synEmpty.textContent = "Impossible de charger les synonymes.";
+      synEmpty.classList.remove("hidden");
+    }
+  }
+
   // Events
   poemInput.addEventListener("input", () => {
+    hideContextMenu();
+    if (state.rewriteMode) {
+      closeSynonymsPanel();
+    }
     updateLocalMeta();
     renderEditorTracks();
     scheduleAnalyze(350);
   });
 
+  poemInput.addEventListener("contextmenu", (event) => {
+    const target = getWordAtClientPoint(event.clientX, event.clientY);
+    if (!target) {
+      hideContextMenu();
+      return;
+    }
+    event.preventDefault();
+    state.contextTarget = target;
+    showContextMenu(event.clientX, event.clientY, target.word);
+  });
+
+  ctxSynonymsBtn.addEventListener("click", () => {
+    const target = state.contextTarget;
+    hideContextMenu();
+    if (target) {
+      openSynonymsPanel(target);
+    }
+  });
+
+  synonymsBackBtn.addEventListener("click", () => {
+    closeSynonymsPanel();
+  });
+
+  synRhymeFilter.addEventListener("click", () => {
+    if (synRhymeFilter.disabled) return;
+    state.synonymState.requireSameRhyme = !state.synonymState.requireSameRhyme;
+    fetchSynonyms();
+  });
+
+  editorScroll.addEventListener("scroll", hideContextMenu);
+  editorCenter.addEventListener("scroll", hideContextMenu);
+
+  document.addEventListener("click", (event) => {
+    if (!contextMenu.classList.contains("hidden") && !contextMenu.contains(event.target)) {
+      hideContextMenu();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!contextMenu.classList.contains("hidden")) {
+      hideContextMenu();
+    } else if (state.rewriteMode) {
+      closeSynonymsPanel();
+    }
+  });
+
   window.addEventListener("resize", () => {
+    hideContextMenu();
     const lineCount = Math.max(1, poemInput.value.split("\n").length);
     updateEditorSize(lineCount);
   });
@@ -435,6 +821,9 @@
       });
       updateModeExplanation();
       scheduleAnalyze(0);
+      if (state.rewriteMode) {
+        fetchSynonyms();
+      }
     });
   });
 
@@ -448,6 +837,9 @@
       });
       updateModeExplanation();
       scheduleAnalyze(0);
+      if (state.rewriteMode) {
+        fetchSynonyms();
+      }
     });
   });
 
@@ -462,6 +854,10 @@
   clearBtn.addEventListener("click", () => {
     titleInput.value = "";
     poemInput.value = "";
+    hideContextMenu();
+    if (state.rewriteMode) {
+      closeSynonymsPanel();
+    }
     state.lockedRhyme = null;
     state.hoverRhyme = null;
     updateLocalMeta();
