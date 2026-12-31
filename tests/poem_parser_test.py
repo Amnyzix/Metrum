@@ -62,3 +62,10 @@ def test_final_line_return():
     stanzas = poem_parsed.stanzas
     assert len(stanzas) == 1
     assert len(stanzas[0].verses) == 2
+
+
+def test_verse_line_numbers_across_empty_lines():
+    poem = "Vers un\nVers deux\n\nVers trois\nVers quatre"
+    parsed = PoemParser.parse(poem)
+    assert [v.line_number for v in parsed.stanzas[0].verses] == [1, 2]
+    assert [v.line_number for v in parsed.stanzas[1].verses] == [4, 5]
