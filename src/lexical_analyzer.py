@@ -1,7 +1,4 @@
-from parser import PoemParser
-
 from models import GrammaticalCategory, LexicalAnalysis, Token
-from tokenizer import tokenize
 
 
 def analyze(tokens: list[Token]) -> LexicalAnalysis:
@@ -39,14 +36,3 @@ def analyze(tokens: list[Token]) -> LexicalAnalysis:
         word_freq=word_freq,
         lemma_freq=lemma_freq,
     )
-
-
-poem = PoemParser.parse(
-    "Je chante. Le chant résonne. Il ferme la porte. La porte est fermée. Le voile voile le visage."
-)
-tokens = tokenize(poem.stanzas[0].verses[0].text)
-print(tokens)
-print("\n")
-
-print(analyze(tokens))
-# fr_core_news_md

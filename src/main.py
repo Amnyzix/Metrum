@@ -1,20 +1,137 @@
+import argparse
 from parser import PoemParser
 from pathlib import Path
 
-from models import Poem
+from lexical_analyzer import analyze
+from models import GrammaticalCategory, Poem, PoemAnalysis, Token, Verse
+from phonetic_engine import enrich_poem_phonetics, lexique_to_ipa
+from tokenizer import tokenize_poem
+
+DEFAULT_POEM_PATH = "../tests/poem_test.txt"
 
 
-def get_poem_text(file_path) -> str:
+def get_poem_text(file_path: str | Path) -> str:
+    candidate = Path(file_path)
+    if candidate.is_file():
+        return candidate.read_text(encoding="utf-8")
+
     base_dir = Path(__file__).resolve().parent
-
-    file = base_dir / file_path
-    content = file.read_text(encoding="utf-8")
-    return content
+    resolved = base_dir / candidate
+    return resolved.read_text(encoding="utf-8")
 
 
-def build_poem(file_path) -> Poem:
+def build_poem(file_path: str | Path) -> Poem:
     return PoemParser.parse(get_poem_text(file_path))
 
 
+def analyze_poem_text(source_text: str) -> PoemAnalysis:
+    poem = PoemParser.parse(source_text)
+    tokenize_poem(poem)
+    enrich_poem_phonetics(poem)
+    all_tokens = [
+        token
+        for stanza in poem.stanzas
+        for verse in stanza.verses
+        for token in verse.tokens
+    ]
+    lexical = analyze(all_tokens)
+    return PoemAnalysis(poem=poem, lexical=lexical)
+
+
+def analyze_poem_file(file_path: str | Path) -> PoemAnalysis:
+    return analyze_poem_text(get_poem_text(file_path))
+
+
+def _format_token_phon(token: Token) -> str:
+    if not token.prononciations:
+        return f"[{token.token}?]"
+    if len(token.prononciations) == 1:
+        return lexique_to_ipa(token.prononciations[0].phon)
+    return "/".join(lexique_to_ipa(pron.phon) for pron in token.prononciations)
+
+
+def _verse_syllables(verse: Verse) -> tuple[int, int]:
+    nb_syll = 0
+    nb_unknown = 0
+    for token in verse.tokens:
+        if token.pos == GrammaticalCategory.PUNCT:
+            continue
+        best = token.best_prononciation
+        if best is None:
+            nb_unknown += 1
+        else:
+            nb_syll += best.nb_syll
+    return nb_syll, nb_unknown
+
+
+def _format_top_freq(freq: dict[str, int], top_n: int) -> str:
+    if not freq:
+        return "aucun"
+    items = sorted(freq.items(), key=lambda pair: (-pair[1], pair[0]))[:top_n]
+    return ", ".join(f"{word} ({count})" for word, count in items)
+
+
+def format_analysis(analysis: PoemAnalysis, top_n: int = 10) -> str:
+    lines = ["=== Analyse du poème ==="]
+    poem = analysis.poem
+    all_verses = [verse for stanza in poem.stanzas for verse in stanza.verses]
+
+    if not all_verses:
+        lines.append("Poème vide.")
+    else:
+        idx_width = len(str(max(verse.index for verse in all_verses)))
+        text_width = max(len(verse.text) for verse in all_verses)
+        phon_prefix = " " * (2 + idx_width + 3)
+
+        for stanza in poem.stanzas:
+            lines.append("")
+            lines.append(f"[Strophe {stanza.index}]")
+            for verse in stanza.verses:
+                nb_syll, nb_unknown = _verse_syllables(verse)
+                if nb_unknown:
+                    syll_label = f"{nb_syll}+ syll., {nb_unknown} inconnu(s)"
+                else:
+                    syll_label = f"{nb_syll} syll."
+                lines.append(
+                    f"  {verse.index:>{idx_width}} | "
+                    f"{verse.text:<{text_width}}  ({syll_label})"
+                )
+                phon_tokens = [
+                    _format_token_phon(token)
+                    for token in verse.tokens
+                    if token.pos != GrammaticalCategory.PUNCT
+                ]
+                lines.append(f"{phon_prefix}{' '.join(phon_tokens)}")
+
+    lex = analysis.lexical
+    lines.extend(
+        [
+            "",
+            "=== Analyse lexicale ===",
+            f"Tokens         : {lex.nb_tokens}",
+            f"Mots           : {lex.nb_words}",
+            f"Mots distincts : {lex.nb_distinct_words}",
+            f"Ponctuation    : {lex.nb_punctuation}",
+            f"Top mots       : {_format_top_freq(lex.word_freq, top_n)}",
+            f"Top lemmes     : {_format_top_freq(lex.lemma_freq, top_n)}",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> None:
+    arg_parser = argparse.ArgumentParser(
+        description="Analyse structurelle, phonétique et lexicale d'un poème."
+    )
+    arg_parser.add_argument(
+        "file_path",
+        nargs="?",
+        default=DEFAULT_POEM_PATH,
+        help="Chemin vers le fichier texte du poème.",
+    )
+    args = arg_parser.parse_args(argv)
+    print(format_analysis(analyze_poem_file(args.file_path)))
+
+
 if __name__ == "__main__":
-    print(build_poem("../tests/poem_test.txt"))
+    main()

@@ -1,24 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
-
-
-@dataclass
-class Verse:
-    index: int
-    text: str
-
-
-@dataclass
-class Stanza:
-    index: int
-    verses: list[Verse]
-
-
-@dataclass
-class Poem:
-    source_text: str
-    stanzas: list[Stanza]
-    title: str | None = None
 
 
 class GrammaticalCategory(Enum):
@@ -41,12 +22,46 @@ class GrammaticalCategory(Enum):
     X = auto()
 
 
+@dataclass(frozen=True)
+class Prononciation:
+    ortho: str
+    phon: str
+    syll: str
+    nb_syll: int
+
+
 @dataclass
 class Token:
     token: str
     index: int
     pos: GrammaticalCategory
     lemma: str | None = None
+    feats: dict[str, str] = field(default_factory=dict)
+    prononciations: list[Prononciation] = field(default_factory=list)
+
+    @property
+    def best_prononciation(self) -> Prononciation | None:
+        return self.prononciations[0] if self.prononciations else None
+
+
+@dataclass
+class Verse:
+    index: int
+    text: str
+    tokens: list[Token] = field(default_factory=list)
+
+
+@dataclass
+class Stanza:
+    index: int
+    verses: list[Verse]
+
+
+@dataclass
+class Poem:
+    source_text: str
+    stanzas: list[Stanza]
+    title: str | None = None
 
 
 @dataclass
@@ -58,3 +73,9 @@ class LexicalAnalysis:
 
     word_freq: dict[str, int]
     lemma_freq: dict[str, int]
+
+
+@dataclass
+class PoemAnalysis:
+    poem: Poem
+    lexical: LexicalAnalysis

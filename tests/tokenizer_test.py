@@ -1,5 +1,7 @@
-from models import GrammaticalCategory
-from tokenizer import tokenize
+from parser import PoemParser
+
+from models import GrammaticalCategory, Poem
+from tokenizer import tokenize, tokenize_poem
 
 
 def test_tokenize_words():
@@ -114,3 +116,45 @@ def test_tokenize_preserves_original_tokens():
         "doucement",
         ".",
     ]
+
+
+def test_tokenize_contraction_mwt():
+    tokens = tokenize("Les poules du couvent")
+
+    assert [token.token for token in tokens] == ["Les", "poules", "du", "couvent"]
+    assert tokens[2].pos == GrammaticalCategory.DET
+    assert tokens[2].lemma == "du"
+
+
+def test_tokenize_poem_whole_poem():
+    text = (
+        "Le ciel est sombre\n"
+        "La nuit est longue\n\n"
+        "Le vent souffle\n"
+        "Les feuilles tombent"
+    )
+    poem = PoemParser.parse(text)
+    tokenize_poem(poem)
+
+    assert len(poem.stanzas) == 2
+    assert [
+        [token.token for token in verse.tokens]
+        for stanza in poem.stanzas
+        for verse in stanza.verses
+    ] == [
+        ["Le", "ciel", "est", "sombre"],
+        ["La", "nuit", "est", "longue"],
+        ["Le", "vent", "souffle"],
+        ["Les", "feuilles", "tombent"],
+    ]
+    for stanza in poem.stanzas:
+        for verse in stanza.verses:
+            assert [tok.index for tok in verse.tokens] == list(
+                range(1, len(verse.tokens) + 1)
+            )
+
+
+def test_tokenize_empty_poem():
+    poem = Poem(source_text="", stanzas=[], title=None)
+    result = tokenize_poem(poem)
+    assert result.stanzas == []
