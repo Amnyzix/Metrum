@@ -1,27 +1,25 @@
-import spacy
+import stanza
 
 from models import GrammaticalCategory, Token
 
-nlp = spacy.load("fr_core_news_sm")
+nlp = stanza.Pipeline(lang="fr", processors="tokenize,pos,lemma", verbose=False)
 
 
 def tokenize(verse: str) -> list[Token]:
     tokens = []
     doc = nlp(verse)
     i = 1
-    for token in doc:
-        if token.text.strip() != "":
-            pos = token.pos_
+
+    for sent in doc.sentences:
+        for token in sent.words:
+            pos = token.upos
             tokens.append(
                 Token(
                     token=token.text,
                     index=i,
                     pos=GrammaticalCategory[pos],
-                    lemma=token.lemma_,
+                    lemma=token.lemma,
                 )
             )
             i += 1
     return tokens
-
-
-print(tokenize("Lorsqu'elles chantaient doucement."))
