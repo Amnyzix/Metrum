@@ -47,3 +47,14 @@ class Token:
     index: int
     pos: GrammaticalCategory
     lemma: str | None = None
+
+
+@dataclass
+class LexicalAnalysis:
+    nb_tokens: int
+    nb_words: int
+    nb_punctuation: int
+    nb_distinct_words: int
+
+    word_freq: dict[str, int]
+    lemma_freq: dict[str, int]
