@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>metrum</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-group">
+        <span class="brand-title">metrum</span>
+      </div>
+
+      <div class="header-controls">
+        <div class="control-field">
+          <span class="control-label">Syllabes</span>
+          <div class="segmented" role="group" aria-label="Mode de comptage des syllabes">
+            <button
+              type="button"
+              class="seg-option active"
+              data-syll-mode="metric"
+              aria-pressed="true"
+              title="Poésie classique : le « e » muet compte devant une consonne"
+            >
+              Métrique
+            </button>
+            <button
+              type="button"
+              class="seg-option"
+              data-syll-mode="oral"
+              aria-pressed="false"
+              title="Prononciation parlée courante"
+            >
+              Oral
+            </button>
+          </div>
+        </div>
+
+        <div class="control-field">
+          <span class="control-label">Rimes</span>
+          <div class="segmented" role="group" aria-label="Tolérance des rimes">
+            <button
+              type="button"
+              class="seg-option active"
+              data-tolerant="true"
+              aria-pressed="true"
+              title="Accepte les sons proches (é/è, o/ô, in/un)"
+            >
+              Tolérantes
+            </button>
+            <button
+              type="button"
+              class="seg-option"
+              data-tolerant="false"
+              aria-pressed="false"
+              title="Exige exactement le même son phonétique"
+            >
+              Strictes
+            </button>
+          </div>
+        </div>
+
+        <span class="control-sep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="pill active"
+          id="toggle-ipa"
+          aria-pressed="true"
+          title="Afficher ou masquer la transcription phonétique API sous chaque vers dans l'éditeur"
+        >
+          API sous les vers
+        </button>
+
+        <button type="button" class="pill pill-ghost" id="clear-btn">Effacer</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Colonne gauche : Atelier d'écriture -->
+    <section class="editor-pane" aria-label="Éditeur de poème">
+      <div class="editor-heading">
+        <input
+          type="text"
+          id="poem-title"
+          class="poem-title-input"
+          placeholder="Titre (optionnel)..."
+          autocomplete="off"
+        />
+        <div class="book-divider"></div>
+        <div class="editor-meta" id="editor-meta">0 vers · 0 mot</div>
+        <div class="mode-explanation" id="mode-explanation"></div>
+      </div>
+
+      <div class="editor-frame show-ipa" id="editor-frame">
+        <div class="editor-scroll" id="editor-scroll">
+          <div class="editor-grid" id="editor-grid">
+            <div class="line-gutter" id="gutter-content" aria-hidden="true"></div>
+            <div class="editor-center" id="editor-center">
+              <div class="editor-backdrop" id="backdrop-content" aria-hidden="true"></div>
+              <textarea
+                id="poem-input"
+                class="poem-textarea"
+                placeholder="Écrivez ou collez votre poème ici…"
+                spellcheck="false"
+                wrap="off"
+              ></textarea>
+            </div>
+            <div class="verse-margin" id="margin-content" aria-label="Syllabes et rimes par ligne"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Colonne droite : Métriques -->
+    <aside class="metrics-pane" aria-label="Analyse du poème">
+      <div class="analysis-tabs" role="tablist" aria-label="Onglets d'analyse" id="analysis-tabs">
+        <button
+          type="button"
+          class="tab-btn active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="rhymes-card"
+          data-tab="rhymes"
+        >
+          Rimes
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="lexical-card"
+          data-tab="lexical"
+        >
+          Lexique
+        </button>
+      </div>
+
+      <!-- Carte Rimes -->
+      <section class="verso-card" id="rhymes-card" role="tabpanel">
+        <div class="card-head">
+          <h2 class="section-label">Schéma des rimes</h2>
+          <span class="neutral-badge" id="rhyme-patterns-summary">—</span>
+        </div>
+        <div class="scheme-strip" id="scheme-strip"></div>
+        <div class="stanza-patterns" id="stanza-patterns"></div>
+        <div class="rhyme-groups" id="rhyme-groups"></div>
+        <p class="card-hint" id="rhyme-hint">
+          Écrivez au moins deux vers pour voir apparaître les rimes.
+        </p>
+      </section>
+
+      <!-- Carte Lexique -->
+      <section class="verso-card hidden" id="lexical-card" role="tabpanel">
+        <div class="card-head">
+          <h2 class="section-label">Lexique</h2>
+          <span class="meta-italic">analyse globale</span>
+        </div>
+        <div class="lex-grid" id="lex-grid">
+          <div class="lex-stat"><strong id="stat-tokens">0</strong><span>Tokens</span></div>
+          <div class="lex-stat"><strong id="stat-words">0</strong><span>Mots</span></div>
+          <div class="lex-stat"><strong id="stat-distinct">0</strong><span>Distincts</span></div>
+          <div class="lex-stat"><strong id="stat-punct">0</strong><span>Ponct.</span></div>
+        </div>
+        <div class="freq-sections">
+          <div>
+            <div class="freq-title">Top mots</div>
+            <div class="freq-bars" id="top-words"></div>
+          </div>
+          <div>
+            <div class="freq-title">Top lemmes</div>
+            <div class="freq-bars" id="top-lemmas"></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

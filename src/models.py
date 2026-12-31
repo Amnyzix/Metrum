@@ -49,6 +49,7 @@ class Verse:
     index: int
     text: str
     tokens: list[Token] = field(default_factory=list)
+    line_number: int | None = field(default=None, compare=False)
 
 
 @dataclass

@@ -10,7 +10,7 @@ class PoemParser:
         stanza_id = 1
         verse_id = 1
 
-        for line in source_text.splitlines():
+        for line_no, line in enumerate(source_text.splitlines(), start=1):
             line = line.strip()
             if line == "":
                 if verses:
@@ -18,7 +18,7 @@ class PoemParser:
                     verses = []
                     stanza_id += 1
             else:
-                verses.append(Verse(verse_id, line))
+                verses.append(Verse(verse_id, line, line_number=line_no))
                 verse_id += 1
 
         if verses:
