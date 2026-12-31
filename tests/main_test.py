@@ -1,4 +1,4 @@
-from main import analyze_poem_file, format_analysis
+from main import analyze_poem_file, analyze_poem_text, format_analysis
 from models import (
     GrammaticalCategory,
     LexicalAnalysis,
@@ -6,13 +6,21 @@ from models import (
     PoemAnalysis,
     Prononciation,
     Stanza,
+    SyllableMode,
     Token,
     Verse,
 )
 
+SAMPLE_POEM = (
+    "Le ciel est sombre\n"
+    "La nuit est longue\n\n"
+    "Le vent souffle\n"
+    "Les feuilles tombent"
+)
 
-def test_analyze_poem_file():
-    analysis = analyze_poem_file("tests/poem_test.txt")
+
+def test_analyze_poem_text():
+    analysis = analyze_poem_text(SAMPLE_POEM)
 
     assert len(analysis.poem.stanzas) == 2
     verses = [v for s in analysis.poem.stanzas for v in s.verses]
@@ -32,26 +40,36 @@ def test_analyze_poem_file():
     assert lex.nb_distinct_words == 12
 
 
-def test_format_analysis_displays_verses_phonetics_syllables_and_lexical():
+def test_analyze_poem_file():
     analysis = analyze_poem_file("tests/poem_test.txt")
-    output = format_analysis(analysis)
 
-    assert "=== Analyse du poème ===" in output
-    assert "[Strophe 1]" in output
-    assert "[Strophe 2]" in output
-    assert "Le ciel est sombre" in output
-    assert "lə sjɛl e sɔ̃bʁ" in output
-    assert "La nuit est longue" in output
-    assert "la nɥi e lɔ̃g" in output
-    assert "Le vent souffle" in output
-    assert "lə vɑ̃ sufl" in output
-    assert "Les feuilles tombent" in output
-    assert "le fœj tɔ̃b" in output
-    assert "syll." in output
-    assert "=== Analyse lexicale ===" in output
-    assert "Tokens         : 14" in output
-    assert "Mots           : 14" in output
-    assert "Mots distincts : 12" in output
+    assert analysis.poem.stanzas
+    assert analysis.lexical.nb_tokens >= analysis.lexical.nb_words
+
+
+def test_format_analysis_displays_verses_phonetics_syllables_and_lexical():
+    analysis = analyze_poem_text(SAMPLE_POEM)
+    output_metric = format_analysis(analysis)
+
+    assert "=== Analyse du poème ===" in output_metric
+    assert "[Strophe 1]" in output_metric
+    assert "[Strophe 2]" in output_metric
+    assert "Le ciel est sombre" in output_metric
+    assert "lə sjɛl e sɔ̃bʁ" in output_metric
+    assert "La nuit est longue" in output_metric
+    assert "la nɥi e lɔ̃g" in output_metric
+    assert "Le vent souffle" in output_metric
+    assert "lə vɑ̃ sufl" in output_metric
+    assert "Les feuilles tombent" in output_metric
+    assert "le fœj tɔ̃b" in output_metric
+    assert "(4 syll.)" in output_metric
+    assert "=== Analyse lexicale ===" in output_metric
+    assert "Tokens         : 14" in output_metric
+    assert "Mots           : 14" in output_metric
+    assert "Mots distincts : 12" in output_metric
+
+    output_oral = format_analysis(analysis, syllable_mode=SyllableMode.ORAL)
+    assert "(3 syll.)" in output_oral
 
 
 def test_format_analysis_marks_ambiguous_and_unknown_words():

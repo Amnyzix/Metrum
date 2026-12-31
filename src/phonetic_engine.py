@@ -64,7 +64,8 @@ LEXIQUE_TO_IPA: dict[str, str] = {
 def lexique_to_ipa(phon: str) -> str:
     return "".join(LEXIQUE_TO_IPA.get(ch, ch) for ch in phon)
 
-_LEXIQUE_VOWELS = frozenset("aeEiouOy29@§51°")
+LEXIQUE_VOWELS = frozenset("aeEiouOy29@§51°")
+LEXIQUE_SEMIVOWELS = frozenset("jw8")
 _FINITE_NUMBER_RE = re.compile(r":[123]([sp])$")
 
 
@@ -83,11 +84,12 @@ def _item_freq(item) -> float:
 
 
 def _to_prononciation(item) -> Prononciation:
+    nb_syll = item.nbsyll if any(ch in LEXIQUE_VOWELS for ch in item.phon) else 0
     return Prononciation(
         ortho=item.ortho,
         phon=item.phon,
         syll=item.syll,
-        nb_syll=item.nbsyll,
+        nb_syll=nb_syll,
     )
 
 
@@ -158,7 +160,7 @@ def _drop_final_schwa(pron: Prononciation, surface: str) -> Prononciation:
     if syll.endswith("°"):
         parts = syll.split("-")
         last = parts[-1][:-1]
-        if len(parts) > 1 and not any(ch in _LEXIQUE_VOWELS for ch in last):
+        if len(parts) > 1 and not any(ch in LEXIQUE_VOWELS for ch in last):
             parts = parts[:-2] + [parts[-2] + last]
             nb_syll = max(0, nb_syll - 1)
         else:
@@ -187,18 +189,7 @@ def _resolve_elision(normalized_word: str, token: Token) -> list[Prononciation]:
     ]
 
 
-def get_prononciations(token: Token) -> list[Prononciation]:
-    if token.pos == GrammaticalCategory.PUNCT:
-        return []
-
-    word = token.token.lower().replace("’", "'")
-    items = _lookup_items(word)
-
-    if not items:
-        if word.endswith("'"):
-            return _resolve_elision(word, token)
-        return []
-
+def _select_prononciations(items: list, token: Token) -> list[Prononciation]:
     candidates = _unique_prononciations(items)
     if len(candidates) == 1:
         return candidates
@@ -220,6 +211,53 @@ def get_prononciations(token: Token) -> list[Prononciation]:
         candidates = _unique_prononciations(items)
 
     return candidates
+
+
+def _resolve_hyphenated_clitic(
+    normalized_word: str,
+    token: Token,
+) -> list[Prononciation]:
+    if normalized_word.startswith("-t-"):
+        base_word = normalized_word[3:]
+        prefix = "t"
+    else:
+        base_word = normalized_word.lstrip("-")
+        prefix = ""
+
+    if not base_word:
+        return []
+
+    items = _lookup_items(base_word)
+    if not items:
+        return []
+
+    selected = _select_prononciations(items, token)
+    return [
+        Prononciation(
+            ortho=normalized_word,
+            phon=f"{prefix}{pron.phon}",
+            syll=f"{prefix}{pron.syll}",
+            nb_syll=pron.nb_syll,
+        )
+        for pron in selected
+    ]
+
+
+def get_prononciations(token: Token) -> list[Prononciation]:
+    if token.pos == GrammaticalCategory.PUNCT:
+        return []
+
+    word = token.token.lower().replace("’", "'")
+    items = _lookup_items(word)
+
+    if not items:
+        if word.endswith("'"):
+            return _resolve_elision(word, token)
+        if word.startswith("-"):
+            return _resolve_hyphenated_clitic(word, token)
+        return []
+
+    return _select_prononciations(items, token)
 
 
 def get_best_prononciation(token: Token) -> Prononciation | None:

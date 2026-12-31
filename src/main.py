@@ -3,8 +3,15 @@ from parser import PoemParser
 from pathlib import Path
 
 from lexical_analyzer import analyze
-from models import GrammaticalCategory, Poem, PoemAnalysis, Token, Verse
+from models import (
+    GrammaticalCategory,
+    Poem,
+    PoemAnalysis,
+    SyllableMode,
+    Token,
+)
 from phonetic_engine import enrich_poem_phonetics, lexique_to_ipa
+from prosody import count_verse_syllables
 from tokenizer import tokenize_poem
 
 DEFAULT_POEM_PATH = "../tests/poem_test.txt"
@@ -50,20 +57,6 @@ def _format_token_phon(token: Token) -> str:
     return "/".join(lexique_to_ipa(pron.phon) for pron in token.prononciations)
 
 
-def _verse_syllables(verse: Verse) -> tuple[int, int]:
-    nb_syll = 0
-    nb_unknown = 0
-    for token in verse.tokens:
-        if token.pos == GrammaticalCategory.PUNCT:
-            continue
-        best = token.best_prononciation
-        if best is None:
-            nb_unknown += 1
-        else:
-            nb_syll += best.nb_syll
-    return nb_syll, nb_unknown
-
-
 def _format_top_freq(freq: dict[str, int], top_n: int) -> str:
     if not freq:
         return "aucun"
@@ -71,7 +64,11 @@ def _format_top_freq(freq: dict[str, int], top_n: int) -> str:
     return ", ".join(f"{word} ({count})" for word, count in items)
 
 
-def format_analysis(analysis: PoemAnalysis, top_n: int = 10) -> str:
+def format_analysis(
+    analysis: PoemAnalysis,
+    top_n: int = 10,
+    syllable_mode: SyllableMode = SyllableMode.METRIC,
+) -> str:
     lines = ["=== Analyse du poème ==="]
     poem = analysis.poem
     all_verses = [verse for stanza in poem.stanzas for verse in stanza.verses]
@@ -87,11 +84,14 @@ def format_analysis(analysis: PoemAnalysis, top_n: int = 10) -> str:
             lines.append("")
             lines.append(f"[Strophe {stanza.index}]")
             for verse in stanza.verses:
-                nb_syll, nb_unknown = _verse_syllables(verse)
-                if nb_unknown:
-                    syll_label = f"{nb_syll}+ syll., {nb_unknown} inconnu(s)"
+                syll_info = count_verse_syllables(verse, mode=syllable_mode)
+                if syll_info.nb_unknown:
+                    syll_label = (
+                        f"{syll_info.nb_syll}+ syll., "
+                        f"{syll_info.nb_unknown} inconnu(s)"
+                    )
                 else:
-                    syll_label = f"{nb_syll} syll."
+                    syll_label = f"{syll_info.nb_syll} syll."
                 lines.append(
                     f"  {verse.index:>{idx_width}} | "
                     f"{verse.text:<{text_width}}  ({syll_label})"
@@ -129,8 +129,15 @@ def main(argv: list[str] | None = None) -> None:
         default=DEFAULT_POEM_PATH,
         help="Chemin vers le fichier texte du poème.",
     )
+    arg_parser.add_argument(
+        "--syllables",
+        choices=("metric", "oral"),
+        default="metric",
+        help="Mode de comptage des syllabes (défaut : metric).",
+    )
     args = arg_parser.parse_args(argv)
-    print(format_analysis(analyze_poem_file(args.file_path)))
+    mode = SyllableMode(args.syllables)
+    print(format_analysis(analyze_poem_file(args.file_path), syllable_mode=mode))
 
 
 if __name__ == "__main__":

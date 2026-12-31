@@ -75,6 +75,19 @@ class LexicalAnalysis:
     lemma_freq: dict[str, int]
 
 
+class SyllableMode(Enum):
+    METRIC = "metric"
+    ORAL = "oral"
+
+
+@dataclass
+class VerseSyllables:
+    nb_syll: int
+    nb_unknown: int
+    mode: SyllableMode
+    token_syllables: list[int | None] = field(default_factory=list)
+
+
 @dataclass
 class PoemAnalysis:
     poem: Poem
