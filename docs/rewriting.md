@@ -66,9 +66,11 @@ flowchart LR
 
 ---
 
-## 3. Définitions au survol (`definitions.py`)
+## 3. Définitions au survol et dans l'éditeur (`definitions.py`)
 
 ![Popover de définition Wiktionnaire affiché au survol d'un mot](images/09-definition-popover.png)
+
+Disponible à la fois **au survol** dans les listes (rimes, synonymes libres et contextuels) via `GET /api/definitions`, et **au clic droit → *Définition*** sur n'importe quel mot du poème (popover épinglé avec bouton `×` et désambiguïsation contextuelle Stanza) via `POST /api/definitions`.
 
 ### Pipeline
 

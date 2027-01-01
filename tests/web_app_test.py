@@ -42,6 +42,7 @@ def test_index_serves_html():
     assert "Synonymes…" not in response.text
     assert "Trouver des rimes" not in response.text
     assert "ctx-rhymes-btn" in response.text
+    assert "ctx-definition-btn" in response.text
     assert "rhyme-dict-panel" in response.text
     assert "rhyme-dict-input" in response.text
     assert "form-card" in response.text
@@ -410,3 +411,53 @@ def test_analyze_estimates_out_of_lexicon_words():
     assert "~" in verses[1]["ipa"]
     assert "[romphes?]" not in verses[1]["ipa"]
     assert data["rhymes"]["scheme"] == "AA"
+
+
+def test_definitions_context_endpoint(monkeypatch):
+    from metrum.rewriting.models import DefinitionResult, DefinitionSection
+
+    captured: list[tuple[str, str | None, str | None]] = []
+
+    def fake_get_definition(word: str, *, lemma=None, pos=None):
+        captured.append((word, lemma, pos))
+        return DefinitionResult(
+            found=True,
+            word=word,
+            lookup_term=lemma or word,
+            resolved_title=lemma or word,
+            sections=[
+                DefinitionSection(
+                    pos="Nom commun",
+                    pos_key="nom",
+                    definitions=["Brin long et fin."],
+                )
+            ],
+            source_url="https://fr.wiktionary.org/wiki/fil",
+            from_cache=False,
+            offline=False,
+        )
+
+    monkeypatch.setattr("metrum.web.app.get_word_definition", fake_get_definition)
+
+    res_ctx = client.post(
+        "/api/definitions",
+        json={
+            "word": "chantaient",
+            "text": "Les oiseaux chantaient doucement.",
+            "line_number": 1,
+            "char_offset": 14,
+        },
+    )
+    assert res_ctx.status_code == 200
+    data_ctx = res_ctx.json()
+    assert captured[-1] == ("chantaient", "chanter", "verbe")
+    assert data_ctx["ipa"] == "ʃɑ̃tɛ"
+    assert data_ctx["pos"] == "verbe"
+    assert data_ctx["lookup_term"] == "chanter"
+
+    res_plain = client.post("/api/definitions", json={"word": "sombre"})
+    assert res_plain.status_code == 200
+    data_plain = res_plain.json()
+    assert captured[-1] == ("sombre", None, None)
+    assert data_plain["ipa"] is None
+    assert data_plain["pos"] is None

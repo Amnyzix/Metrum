@@ -55,3 +55,9 @@ Récupère les définitions françaises d'un mot (cache SQLite + Wiktionnaire FR
 
 - **Query params** : `word` *(obligatoire)*, `lemma` *(optionnel)*, `pos` *(optionnel)*.
 - **Réponse JSON** : `found`, `word`, `lookup_term`, `resolved_title`, `sections` (`pos`, `pos_key`, `definitions`), `source_url`, `from_cache`, `offline`.
+
+### `POST /api/definitions`
+Version **contextuelle** utilisée par le clic droit *Définition* dans l'éditeur (désambiguïse le lemme, la nature et la prononciation API grâce à Stanza).
+
+- **Corps JSON** : `word`, `text` / `line_number` / `char_offset` *(optionnels)*.
+- **Réponse JSON** : mêmes champs que `GET /api/definitions`, enrichis de `ipa` et `pos`.

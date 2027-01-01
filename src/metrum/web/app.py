@@ -77,6 +77,13 @@ class SynonymSearchRequest(BaseModel):
     limit: int = 50
 
 
+class DefinitionContextRequest(BaseModel):
+    word: str
+    text: str | None = None
+    line_number: int | None = None
+    char_offset: int | None = None
+
+
 _POS_FR_LABELS: dict[GrammaticalCategory, str] = {
     GrammaticalCategory.ADJ: "adjectif",
     GrammaticalCategory.ADP: "préposition",
@@ -462,6 +469,65 @@ def definitions_endpoint(
         "source_url": result.source_url,
         "from_cache": result.from_cache,
         "offline": result.offline,
+    }
+
+
+@app.post("/api/definitions")
+def definitions_context_endpoint(payload: DefinitionContextRequest) -> dict:
+    display_word = payload.word
+    lemma: str | None = None
+    pos: str | None = None
+    ipa: str | None = None
+
+    if (
+        payload.text
+        and payload.line_number is not None
+        and payload.char_offset is not None
+    ):
+        raw_lines = payload.text.split("\n")
+        if 1 <= payload.line_number <= len(raw_lines):
+            poem, _ = enrich_poem(payload.text)
+            verse = next(
+                (
+                    v
+                    for stanza in poem.stanzas
+                    for v in stanza.verses
+                    if v.line_number == payload.line_number
+                ),
+                None,
+            )
+            if verse is not None:
+                located = _find_token_at_offset(
+                    raw_lines[payload.line_number - 1],
+                    verse,
+                    payload.char_offset,
+                )
+                if located is not None:
+                    tok = located[0]
+                    display_word = tok.token
+                    lemma = tok.lemma
+                    pos = _POS_FR_LABELS.get(tok.pos)
+                    ipa = _format_token_ipa(tok)
+
+    result = get_word_definition(display_word, lemma=lemma, pos=pos)
+    return {
+        "found": result.found,
+        "word": result.word,
+        "lookup_term": result.lookup_term,
+        "resolved_title": result.resolved_title,
+        "sections": [
+            {
+                "pos": sec.pos,
+                "pos_key": sec.pos_key,
+                "definitions": sec.definitions,
+            }
+            for sec in (result.sections or [])
+        ],
+        "source_url": result.source_url,
+        "from_cache": result.from_cache,
+        "offline": result.offline,
+        "ipa": ipa,
+        "pos": pos,
     }
 
 

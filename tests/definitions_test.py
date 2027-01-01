@@ -182,3 +182,76 @@ def test_get_word_definition_network_error_not_cached(tmp_path):
     assert second.offline is False
     assert second.from_cache is False
     assert attempts == 2
+
+
+def test_parse_proper_noun_prenom_and_nom_de_famille():
+    html = """
+    <div class="mw-parser-output">
+      <h2 id="Français">Français</h2>
+      <h3 id="Prénom">Prénom</h3>
+      <ol><li>Prénom féminin d’origine grecque.</li></ol>
+      <h3 id="Nom_de_famille">Nom de famille</h3>
+      <ol><li>Nom de famille français.</li></ol>
+    </div>
+    """
+    sections = parse_wiktionary_fr_html(html)
+    assert [sec.pos for sec in sections] == ["Prénom", "Nom de famille"]
+    assert all(sec.pos_key == "nom" for sec in sections)
+
+
+def test_get_word_definition_case_variants_for_proper_nouns(tmp_path):
+    cache_path = tmp_path / "definitions_cache.sqlite"
+    neptune_html = """
+    <div class="mw-parser-output">
+      <h2 id="Français">Français</h2>
+      <h3 id="Nom_propre">Nom propre</h3>
+      <ol><li>Dieu romain de la mer et des eaux.</li></ol>
+    </div>
+    """
+    calls: list[str] = []
+
+    def fake_fetcher(term: str):
+        calls.append(term)
+        if term == "Neptune":
+            return "Neptune", neptune_html
+        if term == "sombre":
+            return "sombre", MODERN_WIKTIONARY_HTML
+        return None, None
+
+    # Nom propre étiqueté PROPN : essaie "Neptune" en premier.
+    res_propn = get_word_definition(
+        "Neptune",
+        lemma="Neptune",
+        pos="nom propre",
+        cache_path=cache_path,
+        fetcher=fake_fetcher,
+    )
+    assert res_propn.found is True
+    assert res_propn.lookup_term == "Neptune"
+    assert res_propn.resolved_title == "Neptune"
+    assert calls == ["Neptune"]
+
+    # Minuscule sans pos : essaie "neptune", puis retombe sur "Neptune".
+    calls.clear()
+    res_lower = get_word_definition(
+        "neptune",
+        cache_path=cache_path,
+        fetcher=fake_fetcher,
+    )
+    assert res_lower.found is True
+    assert res_lower.lookup_term == "Neptune"
+    assert res_lower.from_cache is True
+    assert calls == ["neptune"]
+
+    # Mot commun capitalisé en début de vers : essaie "sombre" en premier (1 appel).
+    calls.clear()
+    res_common = get_word_definition(
+        "Sombre",
+        lemma="sombre",
+        pos="adjectif",
+        cache_path=cache_path,
+        fetcher=fake_fetcher,
+    )
+    assert res_common.found is True
+    assert res_common.lookup_term == "sombre"
+    assert calls == ["sombre"]

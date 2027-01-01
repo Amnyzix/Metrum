@@ -144,6 +144,7 @@
   const contextMenuWord = document.getElementById("context-menu-word");
   const ctxSynonymsBtn = document.getElementById("ctx-synonyms-btn");
   const ctxRhymesBtn = document.getElementById("ctx-rhymes-btn");
+  const ctxDefinitionBtn = document.getElementById("ctx-definition-btn");
 
   const openSynonymsBtn = document.getElementById("open-synonyms-btn");
   const openRhymeDictBtn = document.getElementById("open-rhyme-dict-btn");
@@ -187,11 +188,41 @@
     abortController: null,
     activeTarget: null,
     isOverPopover: false,
+    pinned: false,
   };
 
   function defCacheKey(meta) {
     const base = (meta.lemma || meta.word || "").trim().toLowerCase();
     return `${base}|${meta.pos || ""}`;
+  }
+
+  function positionDefPopoverAtPoint(clientX, clientY) {
+    if (defPopover.classList.contains("hidden")) return;
+    const popRect = defPopover.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const gap = 12;
+
+    let left = clientX + gap;
+    if (left + popRect.width > vw - 8) {
+      left = Math.max(8, clientX - popRect.width - gap);
+    }
+    let top = clientY + gap;
+    if (top + popRect.height > vh - 8) {
+      top = Math.max(8, clientY - popRect.height - gap);
+    }
+
+    defPopover.style.left = `${Math.round(left)}px`;
+    defPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  function bindDefPopoverClose() {
+    const closeBtn = defPopover.querySelector("[data-def-close]");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        hideDefPopoverImmediate();
+      });
+    }
   }
 
   function positionDefPopover(anchorEl) {
@@ -222,13 +253,24 @@
   }
 
   function renderDefPopoverHeader(meta, data = null) {
-    const ipaHtml = meta.ipa
-      ? `<span class="def-popover-ipa">[${escapeHtml(meta.ipa)}]</span>`
+    const ipa = meta.ipa || (data && data.ipa) || "";
+    const ipaText = ipa
+      ? (ipa.startsWith("[") ? ipa : `[${ipa}]`)
+      : "";
+    const ipaHtml = ipaText
+      ? `<span class="def-popover-ipa">${escapeHtml(ipaText)}</span>`
       : "";
     const lookupTerm = data && data.lookup_term ? data.lookup_term : "";
     const lemmaHtml =
       lookupTerm && lookupTerm.toLowerCase() !== meta.word.toLowerCase()
         ? `<span class="def-popover-lemma">← ${escapeHtml(lookupTerm)}</span>`
+        : "";
+    const closeHtml = defPopoverState.pinned
+      ? '<button type="button" class="def-popover-close" data-def-close aria-label="Fermer">×</button>'
+      : "";
+    const rightHtml =
+      lemmaHtml || closeHtml
+        ? `<div class="def-popover-head-right">${lemmaHtml}${closeHtml}</div>`
         : "";
     return (
       `<div class="def-popover-head">` +
@@ -236,7 +278,7 @@
       `<span class="def-popover-word">${escapeHtml(meta.word)}</span>` +
       `${ipaHtml}` +
       `</div>` +
-      `${lemmaHtml}` +
+      `${rightHtml}` +
       `</div>`
     );
   }
@@ -247,6 +289,7 @@
       '<p class="def-popover-status">Chargement de la définition…</p>';
     defPopover.classList.remove("hidden");
     defPopover.setAttribute("aria-hidden", "false");
+    bindDefPopoverClose();
   }
 
   function renderDefPopoverData(meta, data) {
@@ -290,6 +333,7 @@
     defPopover.innerHTML = renderDefPopoverHeader(meta, data) + bodyHtml + footerHtml;
     defPopover.classList.remove("hidden");
     defPopover.setAttribute("aria-hidden", "false");
+    bindDefPopoverClose();
   }
 
   function hideDefPopoverImmediate() {
@@ -303,16 +347,18 @@
     }
     defPopoverState.activeTarget = null;
     defPopoverState.isOverPopover = false;
+    defPopoverState.pinned = false;
     defPopover.classList.add("hidden");
     defPopover.setAttribute("aria-hidden", "true");
   }
 
   function scheduleHideDefPopover(delay = 160) {
+    if (defPopoverState.pinned) return;
     clearTimeout(defPopoverState.showTimer);
     defPopoverState.showTimer = null;
     clearTimeout(defPopoverState.hideTimer);
     defPopoverState.hideTimer = setTimeout(() => {
-      if (!defPopoverState.isOverPopover) {
+      if (!defPopoverState.isOverPopover && !defPopoverState.pinned) {
         hideDefPopoverImmediate();
       }
     }, delay);
@@ -328,6 +374,7 @@
     const delay = hasCached ? 180 : 300;
 
     defPopoverState.showTimer = setTimeout(async () => {
+      defPopoverState.pinned = false;
       defPopoverState.activeTarget = anchorEl;
       if (defPopoverState.cache.has(key)) {
         renderDefPopoverData(meta, defPopoverState.cache.get(key));
@@ -390,9 +437,56 @@
     defPopoverState.hideTimer = null;
   });
 
+  async function openEditorDefinitionPopover(target) {
+    clearTimeout(defPopoverState.showTimer);
+    clearTimeout(defPopoverState.hideTimer);
+    defPopoverState.showTimer = null;
+    defPopoverState.hideTimer = null;
+    if (defPopoverState.abortController) {
+      defPopoverState.abortController.abort();
+    }
+    const controller = new AbortController();
+    defPopoverState.abortController = controller;
+    defPopoverState.activeTarget = null;
+    defPopoverState.pinned = true;
+
+    const meta = { word: target.word };
+    renderDefPopoverLoading(meta);
+    positionDefPopoverAtPoint(target.clientX, target.clientY);
+
+    try {
+      const response = await fetch("/api/definitions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          word: target.word,
+          text: poemInput.value,
+          line_number: target.lineNumber,
+          char_offset: target.charOffset,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (defPopoverState.abortController !== controller) return;
+      renderDefPopoverData({ word: target.word, ipa: data.ipa }, data);
+      positionDefPopoverAtPoint(target.clientX, target.clientY);
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      if (defPopoverState.abortController === controller) {
+        renderDefPopoverData(meta, { found: false, offline: true });
+        positionDefPopoverAtPoint(target.clientX, target.clientY);
+      }
+    }
+  }
+
   defPopover.addEventListener("mouseleave", () => {
     defPopoverState.isOverPopover = false;
-    scheduleHideDefPopover(120);
+    if (!defPopoverState.pinned) {
+      scheduleHideDefPopover(120);
+    }
   });
 
   const ISSUE_CATEGORY_LABELS = {
@@ -2018,6 +2112,7 @@
   // Events
   poemInput.addEventListener("input", () => {
     hideContextMenu();
+    hideDefPopoverImmediate();
     if (state.rewriteMode) {
       closeSynonymsPanel();
     }
@@ -2028,12 +2123,17 @@
 
   poemInput.addEventListener("contextmenu", (event) => {
     const target = getWordAtClientPoint(event.clientX, event.clientY);
+    hideDefPopoverImmediate();
     if (!target) {
       hideContextMenu();
       return;
     }
     event.preventDefault();
-    state.contextTarget = target;
+    state.contextTarget = {
+      ...target,
+      clientX: event.clientX,
+      clientY: event.clientY,
+    };
     showContextMenu(event.clientX, event.clientY, target.word);
   });
 
@@ -2053,6 +2153,14 @@
         lineNumber: target.lineNumber,
         charOffset: target.charOffset,
       });
+    }
+  });
+
+  ctxDefinitionBtn.addEventListener("click", () => {
+    const target = state.contextTarget;
+    hideContextMenu();
+    if (target) {
+      openEditorDefinitionPopover(target);
     }
   });
 
@@ -2163,12 +2271,26 @@
     fetchSynonyms();
   });
 
-  editorScroll.addEventListener("scroll", hideContextMenu);
-  editorCenter.addEventListener("scroll", hideContextMenu);
+  editorScroll.addEventListener("scroll", () => {
+    hideContextMenu();
+    hideDefPopoverImmediate();
+  });
+  editorCenter.addEventListener("scroll", () => {
+    hideContextMenu();
+    hideDefPopoverImmediate();
+  });
 
   document.addEventListener("click", (event) => {
     if (!contextMenu.classList.contains("hidden") && !contextMenu.contains(event.target)) {
       hideContextMenu();
+    }
+    if (
+      !defPopover.classList.contains("hidden") &&
+      defPopoverState.pinned &&
+      !defPopover.contains(event.target) &&
+      !ctxDefinitionBtn.contains(event.target)
+    ) {
+      hideDefPopoverImmediate();
     }
   });
 
@@ -2187,6 +2309,7 @@
 
   window.addEventListener("resize", () => {
     hideContextMenu();
+    hideDefPopoverImmediate();
     const lineCount = Math.max(1, poemInput.value.split("\n").length);
     updateEditorSize(lineCount);
   });

@@ -1687,6 +1687,36 @@ html, body {
   white-space: nowrap;
 }
 
+.def-popover-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.def-popover-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--textMuted);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.def-popover-close:hover {
+  background: var(--cardSelected);
+  color: var(--textTitle);
+}
+
 .def-popover-section {
   display: flex;
   flex-direction: column;

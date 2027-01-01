@@ -35,8 +35,12 @@ _SKIP_CLASSES = frozenset({"mw-editsection", "reference", "noprint"})
 
 _PRIMARY_POS_TABLE: tuple[tuple[str, str, str], ...] = (
     ("locution nominale", "Locution nominale", "nom"),
+    ("nom de famille", "Nom de famille", "nom"),
     ("nom commun", "Nom commun", "nom"),
     ("nom propre", "Nom propre", "nom"),
+    ("prénom", "Prénom", "nom"),
+    ("sigle", "Sigle", "nom"),
+    ("acronyme", "Acronyme", "nom"),
     ("nom", "Nom", "nom"),
     ("locution adjectivale", "Locution adjectivale", "adjectif"),
     ("adjectif qualificatif", "Adjectif", "adjectif"),
@@ -526,6 +530,43 @@ def _lookup_lexique_lemma(word: str) -> str | None:
         return None
 
 
+def _capitalize_first(text: str) -> str:
+    if not text:
+        return ""
+    return text[:1].upper() + text[1:]
+
+
+def _build_candidate_terms(
+    cleaned_word: str,
+    cleaned_lemma: str,
+    pos: str | None,
+) -> list[str]:
+    is_proper = (pos or "").strip().lower() in ("nom propre", "propn")
+    raw_order: list[str] = []
+    if is_proper:
+        if cleaned_lemma:
+            raw_order.extend([cleaned_lemma, _capitalize_first(cleaned_lemma)])
+        raw_order.extend([cleaned_word, _capitalize_first(cleaned_word)])
+        if cleaned_lemma:
+            raw_order.append(cleaned_lemma.lower())
+        raw_order.append(cleaned_word.lower())
+    else:
+        if cleaned_lemma:
+            raw_order.append(cleaned_lemma.lower())
+        raw_order.append(cleaned_word.lower())
+        if cleaned_lemma:
+            raw_order.extend([cleaned_lemma, _capitalize_first(cleaned_lemma)])
+        raw_order.extend([cleaned_word, _capitalize_first(cleaned_word)])
+
+    seen: set[str] = set()
+    candidates: list[str] = []
+    for term in raw_order:
+        if term and term not in seen:
+            seen.add(term)
+            candidates.append(term)
+    return candidates
+
+
 def get_word_definition(
     word: str,
     *,
@@ -541,16 +582,9 @@ def get_word_definition(
     if not lowered_word:
         return DefinitionResult(found=False, word=cleaned_word, lookup_term="")
 
-    cleaned_lemma = (lemma or "").strip().lower()
+    cleaned_lemma = (lemma or "").strip()
     target_pos_key = _normalize_pos_key(pos)
-
-    candidate_terms: list[str] = []
-    if cleaned_lemma:
-        candidate_terms.append(cleaned_lemma)
-        if lowered_word != cleaned_lemma:
-            candidate_terms.append(lowered_word)
-    else:
-        candidate_terms.append(lowered_word)
+    candidate_terms = _build_candidate_terms(cleaned_word, cleaned_lemma, pos)
 
     fetch_fn = fetcher or (lambda term: _fetch_wiktionary_html(term, timeout=timeout))
 
@@ -583,7 +617,7 @@ def get_word_definition(
                 resolved_title, html = fetch_fn(term)
             except (OSError, urllib.error.URLError, TimeoutError, ValueError):
                 saw_network_error = True
-                continue
+                break
 
             if resolved_title is None or html is None:
                 _write_cache(
