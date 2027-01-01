@@ -6,6 +6,7 @@ from metrum.core.phonetics import enrich_poem_phonetics
 from metrum.core.tokenizer import tokenize_poem
 from metrum.rewriting import (
     find_synonyms,
+    find_synonyms_for_word,
     load_thesaurus,
 )
 from metrum.rewriting import parse_pos_header as _parse_pos_header
@@ -166,3 +167,39 @@ def test_missing_token_does_not_require_stanza():
     res = find_synonyms(v, token_index=1)
     assert res.candidates == []
     assert res.original_verse_syllables == 0
+
+
+def test_find_synonyms_for_word_and_filters():
+    res = find_synonyms_for_word("sombre", pos="adjectif", limit=30)
+    assert res.found is True
+    assert res.candidates
+    assert all(c.pos == "adjectif" for c in res.candidates)
+
+    inflected = find_synonyms_for_word("obscures", pos="adjectif", syllables=2)
+    assert inflected.found is True
+    assert inflected.candidates
+    assert all(c.pos == "adjectif" and c.syllables == 2 for c in inflected.candidates)
+
+    assert find_synonyms_for_word("").found is False
+    assert find_synonyms_for_word("zzzqxx").found is False
+
+
+def test_find_synonyms_for_word_keep_rhyme():
+    all_res = find_synonyms_for_word("douleur", limit=50)
+    assert all_res.found is True
+    assert all_res.query_rhyme_ipa is not None
+    assert all_res.has_same_rhyme is True
+
+    rhyme_res = find_synonyms_for_word(
+        "douleur", require_same_rhyme=True, tolerant_rhymes=True, limit=50
+    )
+    assert rhyme_res.found is True
+    assert rhyme_res.query_rhyme_ipa == all_res.query_rhyme_ipa
+    assert rhyme_res.has_same_rhyme is True
+    assert rhyme_res.candidates
+    assert all(c.keeps_rhyme is True for c in rhyme_res.candidates)
+
+    no_rhyme = find_synonyms_for_word("sombre", require_same_rhyme=True)
+    assert no_rhyme.found is True
+    assert no_rhyme.has_same_rhyme is False
+    assert no_rhyme.candidates == []
