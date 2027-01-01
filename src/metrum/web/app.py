@@ -11,7 +11,12 @@ from metrum.analysis.rhymes import RhymeGender, extract_rhyme_sound
 from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
 from metrum.core.phonetics import lexique_to_ipa
 from metrum.pipeline import analyze_poem, enrich_poem
-from metrum.rewriting import find_rhymes, find_synonyms, find_synonyms_for_word
+from metrum.rewriting import (
+    find_rhymes,
+    find_synonyms,
+    find_synonyms_for_word,
+    get_word_definition,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -427,6 +432,32 @@ def synonyms_search_endpoint(payload: SynonymSearchRequest) -> dict:
             }
             for cand in (result.candidates or [])
         ],
+    }
+
+
+@app.get("/api/definitions")
+def definitions_endpoint(
+    word: str,
+    lemma: str | None = None,
+    pos: str | None = None,
+) -> dict:
+    result = get_word_definition(word, lemma=lemma, pos=pos)
+    return {
+        "found": result.found,
+        "word": result.word,
+        "lookup_term": result.lookup_term,
+        "resolved_title": result.resolved_title,
+        "sections": [
+            {
+                "pos": sec.pos,
+                "pos_key": sec.pos_key,
+                "definitions": sec.definitions,
+            }
+            for sec in (result.sections or [])
+        ],
+        "source_url": result.source_url,
+        "from_cache": result.from_cache,
+        "offline": result.offline,
     }
 
 

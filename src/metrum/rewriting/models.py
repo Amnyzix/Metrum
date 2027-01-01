@@ -102,3 +102,22 @@ class WordSynonymSearchResult:
     has_same_rhyme: bool = False
     total_matching: int = 0
     candidates: list[WordSynonymCandidate] | None = None
+
+
+@dataclass
+class DefinitionSection:
+    pos: str
+    pos_key: str
+    definitions: list[str]
+
+
+@dataclass
+class DefinitionResult:
+    found: bool
+    word: str
+    lookup_term: str
+    resolved_title: str | None = None
+    sections: list[DefinitionSection] | None = None
+    source_url: str | None = None
+    from_cache: bool = False
+    offline: bool = False

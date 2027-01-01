@@ -1629,6 +1629,129 @@ html, body {
   cursor: wait;
 }
 
+/* Popover de définition au survol */
+.def-popover {
+  position: fixed;
+  z-index: 95;
+  width: 310px;
+  max-width: calc(100vw - 24px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.11);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text);
+}
+
+.def-popover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--divider);
+  padding-bottom: 6px;
+}
+
+.def-popover-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.def-popover-word {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--textTitle);
+}
+
+.def-popover-ipa {
+  font-family: var(--font-ipa);
+  font-size: 12px;
+  color: var(--textMuted);
+}
+
+.def-popover-lemma {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--textMuted);
+  white-space: nowrap;
+}
+
+.def-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.def-popover-pos {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--cardSelected);
+  border: 1px solid var(--cardBorder);
+  color: var(--textSecondary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+}
+
+.def-popover-list {
+  margin: 0;
+  padding-left: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--textSecondary);
+}
+
+.def-popover-list li::marker {
+  color: var(--textMuted);
+  font-size: 11px;
+}
+
+.def-popover-status {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-style: italic;
+  color: var(--textMuted);
+  line-height: 1.4;
+}
+
+.def-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 4px;
+  border-top: 1px solid var(--divider);
+}
+
+.def-popover-link {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--textMuted);
+  text-decoration: none;
+  transition: color 0.12s ease;
+}
+
+.def-popover-link:hover {
+  color: var(--textTitle);
+  text-decoration: underline;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .workspace {

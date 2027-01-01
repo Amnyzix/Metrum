@@ -178,6 +178,222 @@
 
   const toggleIpaBtn = document.getElementById("toggle-ipa");
   const clearBtn = document.getElementById("clear-btn");
+  const defPopover = document.getElementById("def-popover");
+
+  const defPopoverState = {
+    cache: new Map(),
+    showTimer: null,
+    hideTimer: null,
+    abortController: null,
+    activeTarget: null,
+    isOverPopover: false,
+  };
+
+  function defCacheKey(meta) {
+    const base = (meta.lemma || meta.word || "").trim().toLowerCase();
+    return `${base}|${meta.pos || ""}`;
+  }
+
+  function positionDefPopover(anchorEl) {
+    if (!anchorEl || defPopover.classList.contains("hidden")) return;
+    const itemRect = anchorEl.getBoundingClientRect();
+    const popRect = defPopover.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const gap = 10;
+
+    let left;
+    let top;
+    if (itemRect.left >= popRect.width + 18) {
+      left = itemRect.left - popRect.width - gap;
+      top = Math.min(Math.max(8, itemRect.top), Math.max(8, vh - popRect.height - 8));
+    } else {
+      left = Math.min(Math.max(8, itemRect.left), Math.max(8, vw - popRect.width - 8));
+      const spaceBelow = vh - itemRect.bottom - gap;
+      if (spaceBelow >= popRect.height + 8 || itemRect.top < popRect.height + 16) {
+        top = Math.min(itemRect.bottom + gap, Math.max(8, vh - popRect.height - 8));
+      } else {
+        top = Math.max(8, itemRect.top - popRect.height - gap);
+      }
+    }
+
+    defPopover.style.left = `${Math.round(left)}px`;
+    defPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  function renderDefPopoverHeader(meta, data = null) {
+    const ipaHtml = meta.ipa
+      ? `<span class="def-popover-ipa">[${escapeHtml(meta.ipa)}]</span>`
+      : "";
+    const lookupTerm = data && data.lookup_term ? data.lookup_term : "";
+    const lemmaHtml =
+      lookupTerm && lookupTerm.toLowerCase() !== meta.word.toLowerCase()
+        ? `<span class="def-popover-lemma">← ${escapeHtml(lookupTerm)}</span>`
+        : "";
+    return (
+      `<div class="def-popover-head">` +
+      `<div class="def-popover-title">` +
+      `<span class="def-popover-word">${escapeHtml(meta.word)}</span>` +
+      `${ipaHtml}` +
+      `</div>` +
+      `${lemmaHtml}` +
+      `</div>`
+    );
+  }
+
+  function renderDefPopoverLoading(meta) {
+    defPopover.innerHTML =
+      renderDefPopoverHeader(meta) +
+      '<p class="def-popover-status">Chargement de la définition…</p>';
+    defPopover.classList.remove("hidden");
+    defPopover.setAttribute("aria-hidden", "false");
+  }
+
+  function renderDefPopoverData(meta, data) {
+    let bodyHtml = "";
+    if (!data || data.offline) {
+      bodyHtml =
+        '<p class="def-popover-status">' +
+        "Définition indisponible (hors-ligne ou délai dépassé)." +
+        "</p>";
+    } else if (!data.found || !Array.isArray(data.sections) || !data.sections.length) {
+      bodyHtml =
+        '<p class="def-popover-status">' +
+        "Aucune définition trouvée sur le Wiktionnaire." +
+        "</p>";
+    } else {
+      bodyHtml = data.sections
+        .slice(0, 2)
+        .map((sec) => {
+          const items = (sec.definitions || [])
+            .slice(0, 3)
+            .map((defText) => `<li>${escapeHtml(defText)}</li>`)
+            .join("");
+          return (
+            `<div class="def-popover-section">` +
+            `<span class="def-popover-pos">${escapeHtml(sec.pos)}</span>` +
+            `<ol class="def-popover-list">${items}</ol>` +
+            `</div>`
+          );
+        })
+        .join("");
+    }
+
+    const footerHtml =
+      data && data.source_url
+        ? `<div class="def-popover-footer">` +
+          `<a class="def-popover-link" href="${escapeHtml(data.source_url)}"` +
+          ` target="_blank" rel="noopener noreferrer">Wiktionnaire ↗</a>` +
+          `</div>`
+        : "";
+
+    defPopover.innerHTML = renderDefPopoverHeader(meta, data) + bodyHtml + footerHtml;
+    defPopover.classList.remove("hidden");
+    defPopover.setAttribute("aria-hidden", "false");
+  }
+
+  function hideDefPopoverImmediate() {
+    clearTimeout(defPopoverState.showTimer);
+    clearTimeout(defPopoverState.hideTimer);
+    defPopoverState.showTimer = null;
+    defPopoverState.hideTimer = null;
+    if (defPopoverState.abortController) {
+      defPopoverState.abortController.abort();
+      defPopoverState.abortController = null;
+    }
+    defPopoverState.activeTarget = null;
+    defPopoverState.isOverPopover = false;
+    defPopover.classList.add("hidden");
+    defPopover.setAttribute("aria-hidden", "true");
+  }
+
+  function scheduleHideDefPopover(delay = 160) {
+    clearTimeout(defPopoverState.showTimer);
+    defPopoverState.showTimer = null;
+    clearTimeout(defPopoverState.hideTimer);
+    defPopoverState.hideTimer = setTimeout(() => {
+      if (!defPopoverState.isOverPopover) {
+        hideDefPopoverImmediate();
+      }
+    }, delay);
+  }
+
+  function scheduleShowDefPopover(anchorEl, meta) {
+    clearTimeout(defPopoverState.hideTimer);
+    defPopoverState.hideTimer = null;
+    clearTimeout(defPopoverState.showTimer);
+
+    const key = defCacheKey(meta);
+    const hasCached = defPopoverState.cache.has(key);
+    const delay = hasCached ? 180 : 300;
+
+    defPopoverState.showTimer = setTimeout(async () => {
+      defPopoverState.activeTarget = anchorEl;
+      if (defPopoverState.cache.has(key)) {
+        renderDefPopoverData(meta, defPopoverState.cache.get(key));
+        positionDefPopover(anchorEl);
+        return;
+      }
+
+      if (defPopoverState.abortController) {
+        defPopoverState.abortController.abort();
+      }
+      const controller = new AbortController();
+      defPopoverState.abortController = controller;
+
+      renderDefPopoverLoading(meta);
+      positionDefPopover(anchorEl);
+
+      const params = new URLSearchParams({ word: meta.word });
+      if (meta.lemma) params.set("lemma", meta.lemma);
+      if (meta.pos) params.set("pos", meta.pos);
+
+      try {
+        const response = await fetch(`/api/definitions?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        if (defPopoverState.abortController !== controller) return;
+        if (!data.offline) {
+          defPopoverState.cache.set(key, data);
+        }
+        if (defPopoverState.activeTarget === anchorEl) {
+          renderDefPopoverData(meta, data);
+          positionDefPopover(anchorEl);
+        }
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        if (defPopoverState.activeTarget === anchorEl) {
+          renderDefPopoverData(meta, { found: false, offline: true });
+          positionDefPopover(anchorEl);
+        }
+      }
+    }, delay);
+  }
+
+  function bindDefinitionHover(el, meta) {
+    if (!el || !meta || !meta.word) return;
+    el.addEventListener("mouseenter", () => {
+      scheduleShowDefPopover(el, meta);
+    });
+    el.addEventListener("mouseleave", () => {
+      scheduleHideDefPopover();
+    });
+  }
+
+  defPopover.addEventListener("mouseenter", () => {
+    defPopoverState.isOverPopover = true;
+    clearTimeout(defPopoverState.hideTimer);
+    defPopoverState.hideTimer = null;
+  });
+
+  defPopover.addEventListener("mouseleave", () => {
+    defPopoverState.isOverPopover = false;
+    scheduleHideDefPopover(120);
+  });
 
   const ISSUE_CATEGORY_LABELS = {
     structure: "Structure",
@@ -966,6 +1182,7 @@
   }
 
   function closeSynonymsPanel() {
+    hideDefPopoverImmediate();
     clearTimeout(state.freeSynState.debounceTimer);
     if (state.synonymState.abortController) {
       state.synonymState.abortController.abort();
@@ -1125,7 +1342,7 @@
           : '<span class="syn-item-note">accord approximatif</span>';
 
         return (
-          `<button type="button" class="syn-item" data-cand-index="${idx}" title="Remplacer « ${escapeHtml(data.original_word)} » par « ${escapeHtml(cand.word)} »">` +
+          `<button type="button" class="syn-item" data-cand-index="${idx}" aria-label="Remplacer « ${escapeHtml(data.original_word)} » par « ${escapeHtml(cand.word)} »">` +
           `<div class="syn-item-main">` +
           `<div class="syn-item-word-row">` +
           `<span class="syn-item-word">${escapeHtml(cand.word)}</span>` +
@@ -1144,8 +1361,17 @@
       .join("");
 
     synResults.querySelectorAll("[data-cand-index]").forEach((btn) => {
+      const cand = candidates[Number(btn.dataset.candIndex)];
+      if (cand) {
+        bindDefinitionHover(btn, {
+          word: cand.word,
+          lemma: cand.lemma,
+          pos: data.pos,
+          ipa: cand.ipa,
+        });
+      }
       btn.addEventListener("click", () => {
-        const cand = candidates[Number(btn.dataset.candIndex)];
+        hideDefPopoverImmediate();
         if (cand) {
           replaceWordInPoem(data, cand.word);
         }
@@ -1315,7 +1541,7 @@
           ? '<span class="syn-rhyme-badge" title="Conserve la rime">rime</span>'
           : "";
       wrapper.innerHTML =
-        `<button type="button" class="rdict-item-copy" data-syn-copy="${escapeHtml(cand.word)}" title="Copier « ${escapeHtml(cand.word)} »">` +
+        `<button type="button" class="rdict-item-copy" data-syn-copy="${escapeHtml(cand.word)}" aria-label="Copier « ${escapeHtml(cand.word)} »">` +
         `<span class="rdict-word-row">` +
         `<span class="rdict-word">${escapeHtml(cand.word)}</span>` +
         `<span class="rdict-ipa">[${escapeHtml(cand.ipa)}]</span>` +
@@ -1327,8 +1553,16 @@
         `<button type="button" class="rdict-insert-btn" data-syn-insert="${escapeHtml(cand.word)}" title="Insérer au curseur">+</button>` +
         `</div>`;
 
+      bindDefinitionHover(wrapper, {
+        word: cand.word,
+        lemma: cand.lemma,
+        pos: cand.pos,
+        ipa: cand.ipa,
+      });
+
       const copyBtn = wrapper.querySelector("[data-syn-copy]");
       copyBtn.addEventListener("click", async () => {
+        hideDefPopoverImmediate();
         const word = copyBtn.dataset.synCopy;
         const wordEl = copyBtn.querySelector(".rdict-word");
         try {
@@ -1349,6 +1583,7 @@
 
       const insertBtn = wrapper.querySelector("[data-syn-insert]");
       insertBtn.addEventListener("click", () => {
+        hideDefPopoverImmediate();
         insertWordAtCursor(insertBtn.dataset.synInsert);
       });
 
@@ -1426,6 +1661,7 @@
   };
 
   function closeRhymeDictPanel() {
+    hideDefPopoverImmediate();
     clearTimeout(state.rhymeDictState.debounceTimer);
     if (state.rhymeDictState.abortController) {
       state.rhymeDictState.abortController.abort();
@@ -1544,7 +1780,7 @@
     wrapper.className = "rdict-item";
     wrapper.dataset.rdictIdx = String(idx);
     wrapper.innerHTML =
-      `<button type="button" class="rdict-item-copy" data-rdict-copy="${escapeHtml(cand.word)}" title="Copier « ${escapeHtml(cand.word)} »">` +
+      `<button type="button" class="rdict-item-copy" data-rdict-copy="${escapeHtml(cand.word)}" aria-label="Copier « ${escapeHtml(cand.word)} »">` +
       `<span class="rdict-word-row">` +
       `<span class="rdict-word">${escapeHtml(cand.word)}</span>` +
       `<span class="rdict-ipa">[${escapeHtml(cand.ipa)}]</span>` +
@@ -1557,8 +1793,16 @@
       `<button type="button" class="rdict-insert-btn" data-rdict-insert="${escapeHtml(cand.word)}" title="Insérer au curseur">+</button>` +
       `</div>`;
 
+    bindDefinitionHover(wrapper, {
+      word: cand.word,
+      lemma: cand.lemma,
+      pos: cand.pos,
+      ipa: cand.ipa,
+    });
+
     const copyBtn = wrapper.querySelector("[data-rdict-copy]");
     copyBtn.addEventListener("click", async () => {
+      hideDefPopoverImmediate();
       const word = copyBtn.dataset.rdictCopy;
       const wordEl = copyBtn.querySelector(".rdict-word");
       try {
@@ -1579,6 +1823,7 @@
 
     const insertBtn = wrapper.querySelector("[data-rdict-insert]");
     insertBtn.addEventListener("click", () => {
+      hideDefPopoverImmediate();
       insertWordAtCursor(insertBtn.dataset.rdictInsert);
     });
 
@@ -1887,6 +2132,7 @@
   });
 
   rhymeDictResultsEl.addEventListener("scroll", () => {
+    hideDefPopoverImmediate();
     if (
       state.rhymeDictState.hasMore &&
       !state.rhymeDictState.loadingMore &&
@@ -1895,6 +2141,10 @@
     ) {
       fetchRhymeDict(true);
     }
+  });
+
+  synResults.addEventListener("scroll", () => {
+    hideDefPopoverImmediate();
   });
 
   synonymsBackBtn.addEventListener("click", () => {
@@ -1918,7 +2168,9 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    if (!contextMenu.classList.contains("hidden")) {
+    if (!defPopover.classList.contains("hidden")) {
+      hideDefPopoverImmediate();
+    } else if (!contextMenu.classList.contains("hidden")) {
       hideContextMenu();
     } else if (state.rightPanelMode === "synonyms") {
       closeSynonymsPanel();

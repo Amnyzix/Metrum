@@ -1,8 +1,14 @@
+from metrum.rewriting.definitions import (
+    get_word_definition,
+    parse_wiktionary_fr_html,
+)
 from metrum.rewriting.inflection import (
     resolve_target_infover,
     stanza_feats_to_infover,
 )
 from metrum.rewriting.models import (
+    DefinitionResult,
+    DefinitionSection,
     RhymeCandidate,
     RhymeSearchResult,
     SynonymCandidate,
@@ -15,6 +21,8 @@ from metrum.rewriting.synonyms import find_synonyms, find_synonyms_for_word
 from metrum.rewriting.thesaurus import load_thesaurus, parse_pos_header
 
 __all__ = [
+    "DefinitionResult",
+    "DefinitionSection",
     "RhymeCandidate",
     "RhymeSearchResult",
     "SynonymCandidate",
@@ -24,9 +32,11 @@ __all__ = [
     "find_rhymes",
     "find_synonyms",
     "find_synonyms_for_word",
+    "get_word_definition",
     "ipa_to_lexique",
     "load_thesaurus",
     "parse_pos_header",
+    "parse_wiktionary_fr_html",
     "resolve_target_infover",
     "stanza_feats_to_infover",
 ]

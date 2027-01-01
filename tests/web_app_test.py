@@ -53,6 +53,7 @@ def test_index_serves_html():
     assert "synonyms-panel" in response.text
     assert "synonyms-back-btn" in response.text
     assert "syn-free-rhyme-filter" in response.text
+    assert "def-popover" in response.text
     assert "Syllabes" in response.text
     assert "Rimes" in response.text
     assert "status-text" not in response.text
@@ -352,3 +353,42 @@ def test_synonyms_search_free_endpoint():
     assert r_data["has_same_rhyme"] is True
     assert r_data["candidates"]
     assert all(c["keeps_rhyme"] is True for c in r_data["candidates"])
+
+
+def test_definitions_endpoint(monkeypatch):
+    from metrum.rewriting.models import DefinitionResult, DefinitionSection
+
+    def fake_get_definition(word: str, *, lemma=None, pos=None):
+        return DefinitionResult(
+            found=True,
+            word=word,
+            lookup_term=lemma or word,
+            resolved_title=lemma or word,
+            sections=[
+                DefinitionSection(
+                    pos="Verbe",
+                    pos_key="verbe",
+                    definitions=["Mettre à l'abri."],
+                )
+            ],
+            source_url="https://fr.wiktionary.org/wiki/abriter",
+            from_cache=True,
+            offline=False,
+        )
+
+    monkeypatch.setattr("metrum.web.app.get_word_definition", fake_get_definition)
+    res = client.get(
+        "/api/definitions",
+        params={"word": "abritais", "lemma": "abriter", "pos": "verbe"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["found"] is True
+    assert data["word"] == "abritais"
+    assert data["lookup_term"] == "abriter"
+    assert data["from_cache"] is True
+    assert data["offline"] is False
+    assert data["source_url"] == "https://fr.wiktionary.org/wiki/abriter"
+    assert data["sections"] == [
+        {"pos": "Verbe", "pos_key": "verbe", "definitions": ["Mettre à l'abri."]}
+    ]
