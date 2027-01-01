@@ -1,7 +1,8 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
-from metrum.core.models import GrammaticalCategory, Stanza, Token, Verse
+from metrum.analysis.figures.models import FigureSpan
+from metrum.core.models import GrammaticalCategory, Poem, Stanza, Token, Verse
 
 DE_PREPOSITIONS: frozenset[str] = frozenset({"de", "d'", "d’", "du", "des"})
 
@@ -16,6 +17,74 @@ def token_lemma(tok: Token) -> str:
 
 def line_numbers_of(verses: list[Verse]) -> list[int]:
     return [v.line_number for v in verses if v.line_number is not None]
+
+
+def build_poem_token_spans(poem: Poem) -> dict[tuple[int, int], FigureSpan]:
+    """Calcule les plages ``(line_number, start, end)`` de chaque token du poème."""
+    raw_lines = poem.source_text.split("\n") if poem.source_text else []
+    token_spans: dict[tuple[int, int], FigureSpan] = {}
+
+    for stanza in poem.stanzas:
+        for verse in stanza.verses:
+            if verse.line_number is None:
+                continue
+            leading = 0
+            if 1 <= verse.line_number <= len(raw_lines):
+                raw_line = raw_lines[verse.line_number - 1]
+                if raw_line.strip() == verse.text:
+                    leading = len(raw_line) - len(raw_line.lstrip())
+
+            cursor = 0
+            lowered_text = verse.text.lower()
+            for tok in verse.tokens:
+                pos = verse.text.find(tok.token, cursor)
+                if pos == -1:
+                    pos = lowered_text.find(tok.token.lower(), cursor)
+                if pos == -1:
+                    continue
+                start = leading + pos
+                end = start + len(tok.token)
+                cursor = pos + len(tok.token)
+                token_spans[(verse.index, tok.index)] = FigureSpan(
+                    line_number=verse.line_number,
+                    start=start,
+                    end=end,
+                )
+
+    return token_spans
+
+
+def spans_for_tokens(
+    pairs: list[tuple[Verse, Token]],
+    token_spans: dict[tuple[int, int], FigureSpan],
+    *,
+    merge_contiguous: bool = False,
+) -> list[FigureSpan]:
+    """Résout et trie les ``FigureSpan`` d'une liste de couples ``(verse, token)``."""
+    resolved = []
+    seen: set[FigureSpan] = set()
+    for verse, tok in pairs:
+        span = token_spans.get((verse.index, tok.index))
+        if span is not None and span not in seen:
+            seen.add(span)
+            resolved.append(span)
+
+    resolved.sort(key=lambda sp: (sp.line_number, sp.start, sp.end))
+    if not merge_contiguous or len(resolved) <= 1:
+        return resolved
+
+    merged: list[FigureSpan] = [resolved[0]]
+    for sp in resolved[1:]:
+        prev = merged[-1]
+        if sp.line_number == prev.line_number and sp.start - prev.end <= 1:
+            merged[-1] = FigureSpan(
+                line_number=prev.line_number,
+                start=prev.start,
+                end=max(prev.end, sp.end),
+            )
+        else:
+            merged.append(sp)
+    return merged
 
 
 def pair_excerpt(v1: Verse, t1: Token, v2: Verse, t2: Token) -> str:

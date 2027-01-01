@@ -13,7 +13,10 @@ from metrum.analysis.figures.repetition import (
     detect_verse_constructions,
 )
 from metrum.analysis.figures.sound import detect_sound_figures
-from metrum.analysis.figures.syntax import build_stanza_dep_index
+from metrum.analysis.figures.syntax import (
+    build_poem_token_spans,
+    build_stanza_dep_index,
+)
 from metrum.core.models import Poem
 
 
@@ -34,30 +37,45 @@ def analyze_figures(
             },
         )
 
+    token_spans = build_poem_token_spans(poem)
     antonyms = load_antonyms()
     figures: list[StyleFigure] = []
-    figures.extend(detect_anaphoras(poem))
+    figures.extend(detect_anaphoras(poem, token_spans=token_spans))
 
     for stanza in poem.stanzas:
         dep_index = build_stanza_dep_index(stanza)
-        figures.extend(detect_epiphoras(stanza))
-        figures.extend(detect_anadiploses(stanza))
+        figures.extend(detect_epiphoras(stanza, token_spans=token_spans))
+        figures.extend(detect_anadiploses(stanza, token_spans=token_spans))
         figures.extend(
             detect_oppositions(
                 stanza,
                 dep_index,
                 use_semantics=use_semantics,
                 antonyms=antonyms,
+                token_spans=token_spans,
             )
         )
         if use_semantics:
-            figures.extend(detect_personifications(stanza, dep_index))
-            figures.extend(detect_metaphors(stanza, dep_index))
+            figures.extend(
+                detect_personifications(stanza, dep_index, token_spans=token_spans)
+            )
+            figures.extend(
+                detect_metaphors(stanza, dep_index, token_spans=token_spans)
+            )
 
         for verse in stanza.verses:
-            figures.extend(detect_verse_constructions(stanza, verse))
-            figures.extend(detect_sound_figures(stanza, verse, tolerant=tolerant))
-            simile = detect_simile(stanza, verse)
+            figures.extend(
+                detect_verse_constructions(stanza, verse, token_spans=token_spans)
+            )
+            figures.extend(
+                detect_sound_figures(
+                    stanza,
+                    verse,
+                    tolerant=tolerant,
+                    token_spans=token_spans,
+                )
+            )
+            simile = detect_simile(stanza, verse, token_spans=token_spans)
             if simile is not None:
                 figures.append(simile)
 

@@ -83,7 +83,7 @@ flowchart TD
 | **Images (`imagery`)** | `imagery.py` | Comparaison (`simile`), antithèse et oxymore lexicaux via `data/antonyms_fr.dat` (correspondance sur lemmes uniquement) | Exact (`certain`) |
 | **Images (`imagery`)** | `imagery.py` + `semantics.py` | Oxymore sur axes polaires, personnification (sujet inanimé + verbe/adjectif humain ou partie du corps), métaphore `N de N` | Vectoriel (`semantic`, badge **`piste`**) |
 
-Dans l'interface, les pistes sémantiques portent un badge discret `piste` en pointillés afin de rester clairement distinguées des détections par règles exactes. Cliquer sur une figure surligne ses vers dans la gouttière et l'arrière-plan de l'éditeur.
+Dans l'interface, les pistes sémantiques portent un badge discret `piste` en pointillés afin de rester clairement distinguées des détections par règles exactes. Survoler ou cliquer une figure surligne la ligne en teinte douce **et met précisément en évidence les mots (ou graphèmes sonores pour allitérations/assonances) porteurs de la figure** grâce aux `FigureSpan(line_number, start, end)` projetés dans un calque miroir synchronisé.
 
 ---
 

@@ -39,9 +39,9 @@
     focusLine: null,
     focusTimer: null,
     figureCategoryFilter: "all",
-    hoverFigureLines: [],
+    hoverFigure: null,
     lockedFigureKey: null,
-    lockedFigureLines: [],
+    lockedFigure: null,
     rightPanelMode: "analysis",
     rewriteMode: false,
     synMode: "context",
@@ -615,11 +615,14 @@
         state.lastData.form.expected_syllables_by_line) ||
       {};
 
+    const activeFig = state.hoverFigure || state.lockedFigure;
     const activeFigureLines = new Set(
-      state.hoverFigureLines.length
-        ? state.hoverFigureLines
-        : state.lockedFigureLines
+      activeFig && Array.isArray(activeFig.lineNumbers)
+        ? activeFig.lineNumbers
+        : []
     );
+    const activeFigureCat =
+      activeFig && activeFig.category ? `cat-${activeFig.category}` : "";
 
     const gutterHtml = [];
     const backdropHtml = [];
@@ -632,7 +635,7 @@
         : "";
       const focusClasses = [
         state.focusLine === lineNo ? "is-issue-focus" : "",
-        activeFigureLines.has(lineNo) ? "is-figure-focus" : "",
+        activeFigureLines.has(lineNo) ? `is-figure-focus ${activeFigureCat}` : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -642,7 +645,9 @@
       );
 
       if (!verse) {
-        backdropHtml.push(`<div class="backdrop-row${focusAttr}"></div>`);
+        backdropHtml.push(
+          `<div class="backdrop-row${focusAttr}"><div class="backdrop-hl-line"></div></div>`
+        );
         marginHtml.push('<div class="margin-row"></div>');
         continue;
       }
@@ -651,7 +656,8 @@
         ? `<span class="backdrop-ipa${verse.has_unknown ? " has-unknown" : ""}">${escapeHtml(verse.ipa || "")}</span>`
         : "";
       backdropHtml.push(
-        `<div class="backdrop-row${focusAttr}"${labelAttr}>${ipaHtml}</div>`
+        `<div class="backdrop-row${focusAttr}"${labelAttr}>` +
+          `<div class="backdrop-hl-line"></div>${ipaHtml}</div>`
       );
 
       const c = rhymeColor(verse.rhyme_label);
@@ -690,6 +696,7 @@
     marginContent.innerHTML = marginHtml.join("");
     updateEditorSize(lineCount);
     updateRhymeHighlight();
+    updateFigureHighlight();
   }
 
   function updateLocalMeta() {
@@ -973,19 +980,99 @@
     { key: "imagery", label: "Images" },
   ];
 
+  function buildHighlightLineHtml(rawLine, spans, category) {
+    if (!rawLine || !spans || !spans.length) return "";
+    const len = rawLine.length;
+    const clamped = spans
+      .map((sp) => [
+        Math.max(0, Math.min(len, sp.start)),
+        Math.max(0, Math.min(len, sp.end)),
+      ])
+      .filter(([s, e]) => e > s)
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (!clamped.length) return "";
+
+    const merged = [clamped[0]];
+    for (let i = 1; i < clamped.length; i += 1) {
+      const prev = merged[merged.length - 1];
+      const cur = clamped[i];
+      if (cur[0] <= prev[1]) {
+        prev[1] = Math.max(prev[1], cur[1]);
+      } else {
+        merged.push(cur);
+      }
+    }
+
+    const catClass = category ? ` cat-${escapeHtml(category)}` : "";
+    let out = "";
+    let cursor = 0;
+    for (const [start, end] of merged) {
+      if (start > cursor) {
+        out += escapeHtml(rawLine.slice(cursor, start));
+      }
+      out += `<mark class="figure-word-mark${catClass}">${escapeHtml(rawLine.slice(start, end))}</mark>`;
+      cursor = end;
+    }
+    if (cursor < len) {
+      out += escapeHtml(rawLine.slice(cursor));
+    }
+    return out;
+  }
+
   function updateFigureHighlight() {
+    const activeFig = state.hoverFigure || state.lockedFigure;
     const activeLines = new Set(
-      state.hoverFigureLines.length
-        ? state.hoverFigureLines
-        : state.lockedFigureLines
+      activeFig && Array.isArray(activeFig.lineNumbers)
+        ? activeFig.lineNumbers
+        : []
     );
+    const activeCat =
+      activeFig && activeFig.category ? `cat-${activeFig.category}` : "";
+
+    const spansByLine = new Map();
+    if (activeFig && Array.isArray(activeFig.spans)) {
+      activeFig.spans.forEach((sp) => {
+        if (!spansByLine.has(sp.line_number)) {
+          spansByLine.set(sp.line_number, []);
+        }
+        spansByLine.get(sp.line_number).push(sp);
+      });
+    }
+
+    const rawLines = poemInput.value.split("\n");
     const gutterRows = gutterContent.querySelectorAll(".gutter-line");
     const backdropRows = backdropContent.querySelectorAll(".backdrop-row");
+
     gutterRows.forEach((row, idx) => {
-      row.classList.toggle("is-figure-focus", activeLines.has(idx + 1));
+      const lineNo = idx + 1;
+      const isActive = activeLines.has(lineNo);
+      row.classList.remove("cat-sound", "cat-repetition", "cat-imagery");
+      row.classList.toggle("is-figure-focus", isActive);
+      if (isActive && activeCat) {
+        row.classList.add(activeCat);
+      }
     });
+
     backdropRows.forEach((row, idx) => {
-      row.classList.toggle("is-figure-focus", activeLines.has(idx + 1));
+      const lineNo = idx + 1;
+      const isActive = activeLines.has(lineNo);
+      row.classList.remove("cat-sound", "cat-repetition", "cat-imagery");
+      row.classList.toggle("is-figure-focus", isActive);
+      if (isActive && activeCat) {
+        row.classList.add(activeCat);
+      }
+      const hlLayer = row.querySelector(".backdrop-hl-line");
+      if (hlLayer) {
+        const lineSpans = spansByLine.get(lineNo);
+        hlLayer.innerHTML =
+          isActive && lineSpans && lineSpans.length
+            ? buildHighlightLineHtml(
+                rawLines[idx] || "",
+                lineSpans,
+                activeFig.category
+              )
+            : "";
+      }
     });
   }
 
@@ -1008,7 +1095,7 @@
     figuresFiltersEl.querySelectorAll("[data-fig-cat]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.figureCategoryFilter = btn.dataset.figCat;
-        state.hoverFigureLines = [];
+        state.hoverFigure = null;
         renderFigures(state.lastData && state.lastData.figures);
         updateFigureHighlight();
       });
@@ -1039,16 +1126,16 @@
 
     figuresEmptyEl.classList.add("hidden");
     const validKeys = new Set(
-      items.map((f) => `${f.figure_type}:${f.verse_indexes.join(",")}`)
+      items.map((f) => `${f.figure_type}:${f.verse_indexes.join(",")}:${f.excerpt}`)
     );
     if (state.lockedFigureKey && !validKeys.has(state.lockedFigureKey)) {
       state.lockedFigureKey = null;
-      state.lockedFigureLines = [];
+      state.lockedFigure = null;
     }
 
     figuresListEl.innerHTML = filtered
       .map((fig, idx) => {
-        const key = `${fig.figure_type}:${fig.verse_indexes.join(",")}`;
+        const key = `${fig.figure_type}:${fig.verse_indexes.join(",")}:${fig.excerpt}`;
         const isLocked = state.lockedFigureKey === key;
         const versesLabel =
           fig.verse_indexes.length === 1
@@ -1080,20 +1167,28 @@
       const key = btn.dataset.figKey;
       if (!fig) return;
       btn.addEventListener("mouseenter", () => {
-        state.hoverFigureLines = fig.line_numbers || [];
+        state.hoverFigure = {
+          lineNumbers: fig.line_numbers || [],
+          spans: fig.spans || [],
+          category: fig.category,
+        };
         updateFigureHighlight();
       });
       btn.addEventListener("mouseleave", () => {
-        state.hoverFigureLines = [];
+        state.hoverFigure = null;
         updateFigureHighlight();
       });
       btn.addEventListener("click", () => {
         if (state.lockedFigureKey === key) {
           state.lockedFigureKey = null;
-          state.lockedFigureLines = [];
+          state.lockedFigure = null;
         } else {
           state.lockedFigureKey = key;
-          state.lockedFigureLines = fig.line_numbers || [];
+          state.lockedFigure = {
+            lineNumbers: fig.line_numbers || [],
+            spans: fig.spans || [],
+            category: fig.category,
+          };
           if (fig.line_numbers && fig.line_numbers.length) {
             const firstLine = Math.min(...fig.line_numbers);
             const lineH =
@@ -2400,9 +2495,9 @@
     }
     state.lockedRhyme = null;
     state.hoverRhyme = null;
-    state.hoverFigureLines = [];
+    state.hoverFigure = null;
     state.lockedFigureKey = null;
-    state.lockedFigureLines = [];
+    state.lockedFigure = null;
     updateLocalMeta();
     renderAnalysis(null);
     poemInput.focus();

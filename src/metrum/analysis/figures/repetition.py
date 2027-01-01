@@ -1,7 +1,12 @@
 from collections import Counter, defaultdict
 
-from metrum.analysis.figures.models import FigureCategory, StyleFigure
-from metrum.analysis.figures.syntax import line_numbers_of, token_lemma, verse_words
+from metrum.analysis.figures.models import FigureCategory, FigureSpan, StyleFigure
+from metrum.analysis.figures.syntax import (
+    line_numbers_of,
+    spans_for_tokens,
+    token_lemma,
+    verse_words,
+)
 from metrum.core.models import GrammaticalCategory, Poem, Stanza, Token, Verse
 
 _LEXICAL_POS: frozenset[GrammaticalCategory] = frozenset(
@@ -51,7 +56,12 @@ def _common_suffix_len(seq_a: list[str], seq_b: list[str]) -> int:
     return count
 
 
-def detect_anaphoras(poem: Poem) -> list[StyleFigure]:
+def detect_anaphoras(
+    poem: Poem,
+    *,
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
+) -> list[StyleFigure]:
+    t_spans = token_spans or {}
     figures: list[StyleFigure] = []
     covered_verse_indexes: set[int] = set()
 
@@ -94,6 +104,11 @@ def detect_anaphoras(poem: Poem) -> list[StyleFigure]:
                 display_prefix = " ".join(
                     t.token for t in verse_words(run_verses[0])[:min_prefix]
                 )
+                prefix_pairs = [
+                    (v, tok)
+                    for v in run_verses
+                    for tok in verse_words(v)[:min_prefix]
+                ]
                 figures.append(
                     StyleFigure(
                         figure_type="anaphora",
@@ -107,6 +122,9 @@ def detect_anaphoras(poem: Poem) -> list[StyleFigure]:
                         verse_indexes=[v.index for v in run_verses],
                         line_numbers=line_numbers_of(run_verses),
                         stanza_index=stanza.index,
+                        spans=spans_for_tokens(
+                            prefix_pairs, t_spans, merge_contiguous=True
+                        ),
                     )
                 )
                 covered_verse_indexes.update(v.index for v in run_verses)
@@ -155,6 +173,11 @@ def detect_anaphoras(poem: Poem) -> list[StyleFigure]:
             display_prefix = " ".join(
                 t.token for t in verse_words(run_verses[0])[:min_prefix]
             )
+            prefix_pairs = [
+                (v, tok)
+                for v in run_verses
+                for tok in verse_words(v)[:min_prefix]
+            ]
             figures.append(
                 StyleFigure(
                     figure_type="anaphora",
@@ -167,6 +190,9 @@ def detect_anaphoras(poem: Poem) -> list[StyleFigure]:
                     excerpt=" / ".join(v.text for v in run_verses[:3]),
                     verse_indexes=[v.index for v in run_verses],
                     line_numbers=line_numbers_of(run_verses),
+                    spans=spans_for_tokens(
+                        prefix_pairs, t_spans, merge_contiguous=True
+                    ),
                 )
             )
             s_idx = end
@@ -176,7 +202,12 @@ def detect_anaphoras(poem: Poem) -> list[StyleFigure]:
     return figures
 
 
-def detect_epiphoras(stanza: Stanza) -> list[StyleFigure]:
+def detect_epiphoras(
+    stanza: Stanza,
+    *,
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
+) -> list[StyleFigure]:
+    t_spans = token_spans or {}
     figures: list[StyleFigure] = []
     verses = stanza.verses
     tokenized = [[t.token.lower() for t in verse_words(v)] for v in verses]
@@ -202,6 +233,11 @@ def detect_epiphoras(stanza: Stanza) -> list[StyleFigure]:
         run_verses = verses[i:j]
         words_0 = verse_words(run_verses[0])
         display_suffix = " ".join(t.token for t in words_0[-min_suffix:])
+        suffix_pairs = [
+            (v, tok)
+            for v in run_verses
+            for tok in verse_words(v)[-min_suffix:]
+        ]
         figures.append(
             StyleFigure(
                 figure_type="epiphora",
@@ -215,6 +251,7 @@ def detect_epiphoras(stanza: Stanza) -> list[StyleFigure]:
                 verse_indexes=[v.index for v in run_verses],
                 line_numbers=line_numbers_of(run_verses),
                 stanza_index=stanza.index,
+                spans=spans_for_tokens(suffix_pairs, t_spans, merge_contiguous=True),
             )
         )
         i = j
@@ -222,7 +259,12 @@ def detect_epiphoras(stanza: Stanza) -> list[StyleFigure]:
     return figures
 
 
-def detect_anadiploses(stanza: Stanza) -> list[StyleFigure]:
+def detect_anadiploses(
+    stanza: Stanza,
+    *,
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
+) -> list[StyleFigure]:
+    t_spans = token_spans or {}
     figures: list[StyleFigure] = []
     verses = stanza.verses
     for i in range(len(verses) - 1):
@@ -254,12 +296,20 @@ def detect_anadiploses(stanza: Stanza) -> list[StyleFigure]:
                     verse_indexes=[v.index for v in pair],
                     line_numbers=line_numbers_of(pair),
                     stanza_index=stanza.index,
+                    spans=spans_for_tokens(
+                        [(verses[i], last_tok), (verses[i + 1], first_tok)],
+                        t_spans,
+                    ),
                 )
             )
     return figures
 
 
-def _detect_enumeration(stanza: Stanza, verse: Verse) -> StyleFigure | None:
+def _detect_enumeration(
+    stanza: Stanza,
+    verse: Verse,
+    t_spans: dict[tuple[int, int], FigureSpan],
+) -> StyleFigure | None:
     segments: list[list[Token]] = [[]]
     for tok in verse.tokens:
         if tok.token in (",", ";"):
@@ -347,10 +397,17 @@ def _detect_enumeration(stanza: Stanza, verse: Verse) -> StyleFigure | None:
         verse_indexes=[verse.index],
         line_numbers=line_numbers_of([verse]),
         stanza_index=stanza.index,
+        spans=spans_for_tokens([(verse, tok) for _, tok in best_run], t_spans),
     )
 
 
-def detect_verse_constructions(stanza: Stanza, verse: Verse) -> list[StyleFigure]:
+def detect_verse_constructions(
+    stanza: Stanza,
+    verse: Verse,
+    *,
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
+) -> list[StyleFigure]:
+    t_spans = token_spans or {}
     figures: list[StyleFigure] = []
     words = verse_words(verse)
     if not words:
@@ -378,10 +435,14 @@ def detect_verse_constructions(stanza: Stanza, verse: Verse) -> list[StyleFigure
                         verse_indexes=[verse.index],
                         line_numbers=line_nums,
                         stanza_index=stanza.index,
+                        spans=spans_for_tokens(
+                            [(verse, first_tok), (verse, last_tok)], t_spans
+                        ),
                     )
                 )
 
     by_lemma: dict[str, list[str]] = defaultdict(list)
+    by_lemma_tokens: dict[str, list[Token]] = defaultdict(list)
     for tok in words:
         if tok.pos not in _POLYPTOTON_POS:
             continue
@@ -389,6 +450,7 @@ def detect_verse_constructions(stanza: Stanza, verse: Verse) -> list[StyleFigure
         if lem in _AUX_LEMMAS or len(lem) <= 1:
             continue
         by_lemma[lem].append(tok.token)
+        by_lemma_tokens[lem].append(tok)
 
     for lem, surfaces in by_lemma.items():
         unique_lower = list(dict.fromkeys(s.lower() for s in surfaces))
@@ -406,6 +468,9 @@ def detect_verse_constructions(stanza: Stanza, verse: Verse) -> list[StyleFigure
                     verse_indexes=[verse.index],
                     line_numbers=line_nums,
                     stanza_index=stanza.index,
+                    spans=spans_for_tokens(
+                        [(verse, t) for t in by_lemma_tokens[lem]], t_spans
+                    ),
                 )
             )
 
@@ -416,6 +481,9 @@ def detect_verse_constructions(stanza: Stanza, verse: Verse) -> list[StyleFigure
     )
     for conj, count in conj_counts.items():
         if count >= 3:
+            conj_pairs = [
+                (verse, tok) for tok in words if tok.token.lower() == conj
+            ]
             figures.append(
                 StyleFigure(
                     figure_type="polysyndeton",
@@ -428,12 +496,13 @@ def detect_verse_constructions(stanza: Stanza, verse: Verse) -> list[StyleFigure
                     verse_indexes=[verse.index],
                     line_numbers=line_nums,
                     stanza_index=stanza.index,
+                    spans=spans_for_tokens(conj_pairs, t_spans),
                 )
             )
 
     comma_count = sum(1 for tok in verse.tokens if tok.token == ",")
     if comma_count >= 2:
-        enum_fig = _detect_enumeration(stanza, verse)
+        enum_fig = _detect_enumeration(stanza, verse, t_spans)
         if enum_fig is not None:
             figures.append(enum_fig)
 

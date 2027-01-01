@@ -8,6 +8,13 @@ class FigureCategory(Enum):
     IMAGERY = "imagery"
 
 
+@dataclass(frozen=True)
+class FigureSpan:
+    line_number: int
+    start: int
+    end: int
+
+
 @dataclass
 class StyleFigure:
     figure_type: str
@@ -19,6 +26,7 @@ class StyleFigure:
     line_numbers: list[int]
     stanza_index: int | None = None
     confidence: str = "certain"
+    spans: list[FigureSpan] = field(default_factory=list)
 
 
 @dataclass

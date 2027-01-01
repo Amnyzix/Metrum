@@ -271,6 +271,11 @@ def test_analyze_includes_figures_of_style():
     assert set(figures["counts_by_category"]) == {"sound", "repetition", "imagery"}
     types = {item["figure_type"] for item in figures["items"]}
     assert {"simile", "antithesis", "enumeration"}.issubset(types)
+    for item in figures["items"]:
+        assert isinstance(item["spans"], list) and item["spans"]
+        for sp in item["spans"]:
+            assert {"line_number", "start", "end"} == set(sp.keys())
+            assert sp["end"] > sp["start"]
 
 
 def test_rhyme_dict_endpoint_word_suffix_and_filters():

@@ -2,12 +2,13 @@ from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 
-from metrum.analysis.figures.models import FigureCategory, StyleFigure
+from metrum.analysis.figures.models import FigureCategory, FigureSpan, StyleFigure
 from metrum.analysis.figures.syntax import (
     StanzaDepIndex,
     line_numbers_of,
     pair_excerpt,
     pair_verses,
+    spans_for_tokens,
     token_lemma,
     verse_words,
 )
@@ -69,12 +70,19 @@ def load_antonyms(
     return _load_antonyms_cached(str(path.resolve()))
 
 
-def detect_simile(stanza: Stanza, verse: Verse) -> StyleFigure | None:
+def detect_simile(
+    stanza: Stanza,
+    verse: Verse,
+    *,
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
+) -> StyleFigure | None:
+    t_spans = token_spans or {}
     words = verse_words(verse)
     if len(words) < 2:
         return None
 
     cues: list[str] = []
+    cue_pairs: list[tuple[Verse, Token]] = []
     for i, tok in enumerate(words):
         w = tok.token.lower()
         nxt = words[i + 1] if i + 1 < len(words) else None
@@ -82,24 +90,30 @@ def detect_simile(stanza: Stanza, verse: Verse) -> StyleFigure | None:
 
         if w == "comme" and nxt is not None and nxt.pos in _SIMILE_NEXT_POS:
             cues.append(f"comme {nxt.token}")
+            cue_pairs.extend([(verse, tok), (verse, nxt)])
         elif w in ("tel", "telle", "tels", "telles") and nxt is not None:
             if nxt_w in ("que", "qu'", "qu’") or nxt.pos in (
                 GrammaticalCategory.DET,
                 GrammaticalCategory.NOUN,
             ):
                 cues.append(f"{tok.token} {nxt.token}")
+                cue_pairs.extend([(verse, tok), (verse, nxt)])
         elif w in ("pareil", "pareille", "pareils", "pareilles") and nxt_w in (
             "à",
             "au",
             "aux",
         ):
             cues.append(f"{tok.token} {nxt.token}")
+            cue_pairs.extend([(verse, tok), (verse, nxt)])
         elif w in ("semblable", "semblables") and nxt_w in ("à", "au", "aux"):
             cues.append(f"{tok.token} {nxt.token}")
+            cue_pairs.extend([(verse, tok), (verse, nxt)])
         elif w in ("ainsi", "autant") and nxt_w in ("que", "qu'", "qu’"):
             cues.append(f"{tok.token} {nxt.token}")
+            cue_pairs.extend([(verse, tok), (verse, nxt)])
         elif tok.pos == GrammaticalCategory.VERB and token_lemma(tok) == "ressembler":
             cues.append(tok.token)
+            cue_pairs.append((verse, tok))
 
     if not cues:
         return None
@@ -114,6 +128,7 @@ def detect_simile(stanza: Stanza, verse: Verse) -> StyleFigure | None:
         verse_indexes=[verse.index],
         line_numbers=line_numbers_of([verse]),
         stanza_index=stanza.index,
+        spans=spans_for_tokens(cue_pairs, t_spans, merge_contiguous=True),
     )
 
 
@@ -137,7 +152,9 @@ def detect_oppositions(
     *,
     use_semantics: bool,
     antonyms: dict[str, frozenset[str]],
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
 ) -> list[StyleFigure]:
+    t_spans = token_spans or {}
     figures: list[StyleFigure] = []
     seen_intra_pairs: dict[int, set[frozenset[str]]] = defaultdict(set)
     seen_cross_pairs: set[tuple[frozenset[int], frozenset[str]]] = set()
@@ -177,6 +194,7 @@ def detect_oppositions(
                 line_numbers=line_numbers_of(pair_vs),
                 stanza_index=stanza.index,
                 confidence=confidence,
+                spans=spans_for_tokens([(v_a, t_a), (v_b, t_b)], t_spans),
             )
         )
 
@@ -312,8 +330,11 @@ def detect_oppositions(
 def detect_personifications(
     stanza: Stanza,
     dep_index: StanzaDepIndex,
+    *,
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
 ) -> list[StyleFigure]:
     """Repère les personnifications via syntaxe ``depparse`` et vecteurs."""
+    t_spans = token_spans or {}
     figures: list[StyleFigure] = []
     seen: set[tuple[int, int, int, int]] = set()
     body_parts = get_human_body_parts()
@@ -337,6 +358,7 @@ def detect_personifications(
                 line_numbers=line_numbers_of(pair_vs),
                 stanza_index=stanza.index,
                 confidence="semantic",
+                spans=spans_for_tokens([(v_a, t_a), (v_b, t_b)], t_spans),
             )
         )
 
@@ -379,8 +401,11 @@ def detect_personifications(
 def detect_metaphors(
     stanza: Stanza,
     dep_index: StanzaDepIndex,
+    *,
+    token_spans: dict[tuple[int, int], FigureSpan] | None = None,
 ) -> list[StyleFigure]:
     """Repère les métaphores ``N_artefact de N_nature/abstrait``."""
+    t_spans = token_spans or {}
     figures: list[StyleFigure] = []
     for head_v, head_t, mod_v, mod_t in dep_index.nmod_de_links:
         if is_metaphoric_n_de_n(head_t, mod_t):
@@ -399,6 +424,7 @@ def detect_metaphors(
                     line_numbers=line_numbers_of(pair_vs),
                     stanza_index=stanza.index,
                     confidence="semantic",
+                    spans=spans_for_tokens([(head_v, head_t), (mod_v, mod_t)], t_spans),
                 )
             )
     return figures

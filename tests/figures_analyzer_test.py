@@ -194,3 +194,53 @@ def test_no_false_positive_personification_or_metaphor():
     assert not any(
         f.figure_type in ("personification", "metaphor") for f in literal.figures
     )
+
+
+def _span_slices(text: str, fig) -> list[str]:
+    lines = text.split("\n")
+    return [lines[sp.line_number - 1][sp.start : sp.end] for sp in fig.spans]
+
+
+def test_figure_spans_oxymoron_personification_and_metaphor():
+    oxy_text = "Dans la claire et douce obscurité"
+    oxy_res = _analyze_text(oxy_text)
+    oxy = next(
+        f
+        for f in oxy_res.figures
+        if f.figure_type == "oxymoron" and "claire" in f.description
+    )
+    assert _span_slices(oxy_text, oxy) == ["claire", "obscurité"]
+
+    pm_text = "La ville s'endort, un manteau de brume sur les épaules,"
+    pm_res = _analyze_text(pm_text)
+    pers = next(f for f in pm_res.figures if f.figure_type == "personification")
+    meta = next(f for f in pm_res.figures if f.figure_type == "metaphor")
+    assert _span_slices(pm_text, pers) == ["ville", "endort"]
+    assert _span_slices(pm_text, meta) == ["manteau", "brume"]
+
+
+def test_figure_spans_alliteration_anaphora_and_indentation():
+    sound_text = "Pour qui sont ces serpents qui sifflent sur vos têtes ?"
+    sound_res = _analyze_text(sound_text)
+    allit = next(
+        f
+        for f in sound_res.figures
+        if f.figure_type == "alliteration" and "[s]" in f.description
+    )
+    slices = [s.lower() for s in _span_slices(sound_text, allit)]
+    assert slices == ["s", "c", "s", "s", "s"]
+
+    anaphora_text = "J'ai rêvé de la mer,\nJ'ai rêvé de la nuit,"
+    anaphora_res = _analyze_text(anaphora_text)
+    anaphora = next(f for f in anaphora_res.figures if f.figure_type == "anaphora")
+    assert [(sp.line_number, _span_slices(anaphora_text, anaphora)[i])
+            for i, sp in enumerate(anaphora.spans)] == [
+        (1, "J'ai rêvé de la"),
+        (2, "J'ai rêvé de la"),
+    ]
+
+    indented = "  Cette obscure clarté qui tombe des étoiles."
+    indented_res = _analyze_text(indented)
+    oxy = next(f for f in indented_res.figures if f.figure_type == "oxymoron")
+    assert _span_slices(indented, oxy) == ["obscure", "clarté"]
+    assert oxy.spans[0].start == indented.index("obscure")

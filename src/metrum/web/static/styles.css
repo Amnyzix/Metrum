@@ -325,9 +325,21 @@ html, body {
 
 .gutter-line.is-figure-focus {
   border-left-color: #3B5B7C;
-  background: #EDF2F7;
+  background: #F2F6FA;
   color: #3B5B7C;
   font-weight: 700;
+}
+
+.gutter-line.is-figure-focus.cat-repetition {
+  border-left-color: #3B6B56;
+  background: #F1F7F4;
+  color: #3B6B56;
+}
+
+.gutter-line.is-figure-focus.cat-imagery {
+  border-left-color: #6B4C6E;
+  background: #F8F4F9;
+  color: #6B4C6E;
 }
 
 .editor-center {
@@ -365,7 +377,53 @@ html, body {
 }
 
 .backdrop-row.is-figure-focus {
-  background: #EDF2F7;
+  background: #F2F6FA;
+}
+
+.backdrop-row.is-figure-focus.cat-repetition {
+  background: #F1F7F4;
+}
+
+.backdrop-row.is-figure-focus.cat-imagery {
+  background: #F8F4F9;
+}
+
+.backdrop-hl-line {
+  position: absolute;
+  inset: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: var(--line-h);
+  white-space: pre;
+  tab-size: 2;
+  color: transparent;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.figure-word-mark {
+  color: transparent;
+  padding: 2px 0;
+  border-radius: 3px;
+  background: var(--fig-mark-bg, #DCE7F3);
+  box-shadow:
+    0 0 0 2px var(--fig-mark-bg, #DCE7F3),
+    inset 0 -2px 0 var(--fig-mark-bd, #3B5B7C);
+}
+
+.figure-word-mark.cat-sound {
+  --fig-mark-bg: #DCE7F3;
+  --fig-mark-bd: #3B5B7C;
+}
+
+.figure-word-mark.cat-repetition {
+  --fig-mark-bg: #D5E8DF;
+  --fig-mark-bd: #3B6B56;
+}
+
+.figure-word-mark.cat-imagery {
+  --fig-mark-bg: #E7DAE9;
+  --fig-mark-bd: #6B4C6E;
 }
 
 .backdrop-ipa {

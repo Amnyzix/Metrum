@@ -305,6 +305,14 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                     "line_numbers": fig.line_numbers,
                     "stanza_index": fig.stanza_index,
                     "confidence": fig.confidence,
+                    "spans": [
+                        {
+                            "line_number": sp.line_number,
+                            "start": sp.start,
+                            "end": sp.end,
+                        }
+                        for sp in fig.spans
+                    ],
                 }
                 for fig in figures_analysis.figures
             ],
