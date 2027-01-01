@@ -8,9 +8,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from figures_analyzer import analyze_figures
+from form_analyzer import analyze_form
 from lexical_analyzer import analyze
 from models import (
     GrammaticalCategory,
+    IssueSeverity,
     LexicalAnalysis,
     Poem,
     RhymeGender,
@@ -36,6 +39,16 @@ class AnalyzeRequest(BaseModel):
     title: str = ""
     syllable_mode: Literal["metric", "oral"] = "metric"
     tolerant_rhymes: bool = True
+    target_form: Literal[
+        "libre",
+        "haiku",
+        "tanka",
+        "sonnet",
+        "sonnet_libre",
+        "quatrains",
+        "distiques",
+    ] = "libre"
+    target_meter: int | Literal["libre", "isometric"] = "libre"
 
 
 class SynonymsRequest(BaseModel):
@@ -156,10 +169,12 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
     rhyme_by_verse = {vr.verse_index: vr for vr in rhymes.verse_rhymes}
 
     stanzas_out = []
+    verse_syllables_list = []
     for stanza in poem.stanzas:
         verses_out = []
         for verse in stanza.verses:
             syll_info = count_verse_syllables(verse, mode=syll_mode)
+            verse_syllables_list.append(syll_info)
             vr = rhyme_by_verse.get(verse.index)
             non_punct = [
                 tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT
@@ -205,6 +220,21 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
         for group in rhymes.groups
     ]
 
+    form_analysis = analyze_form(
+        poem,
+        rhymes,
+        verse_syllables_list,
+        target_form=payload.target_form,
+        target_meter=payload.target_meter,
+    )
+    figures_analysis = analyze_figures(poem, tolerant=payload.tolerant_rhymes)
+    error_count = sum(
+        1 for issue in form_analysis.issues if issue.severity == IssueSeverity.ERROR
+    )
+    warning_count = sum(
+        1 for issue in form_analysis.issues if issue.severity == IssueSeverity.WARNING
+    )
+
     return {
         "title": payload.title.strip(),
         "syllable_mode": payload.syllable_mode,
@@ -215,6 +245,58 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
             "stanza_schemes": rhymes.stanza_schemes,
             "stanza_patterns": [p.value for p in rhymes.stanza_patterns],
             "groups": groups_out,
+        },
+        "form": {
+            "detected_form_id": form_analysis.detected_form_id,
+            "detected_form_label": form_analysis.detected_form_label,
+            "detected_meter_label": form_analysis.detected_meter_label,
+            "dominant_syllables": form_analysis.dominant_syllables,
+            "stanza_structure": form_analysis.stanza_structure,
+            "total_verses": form_analysis.total_verses,
+            "target_form": form_analysis.target_form,
+            "target_form_label": form_analysis.target_form_label,
+            "target_meter": form_analysis.target_meter,
+            "target_meter_label": form_analysis.target_meter_label,
+            "target_rules_summary": form_analysis.target_rules_summary,
+            "is_active_target": form_analysis.is_active_target,
+            "is_valid": form_analysis.is_valid,
+            "error_count": error_count,
+            "warning_count": warning_count,
+            "expected_syllables_by_line": {
+                str(line_no): expected
+                for line_no, expected in (
+                    form_analysis.expected_syllables_by_line.items()
+                )
+            },
+            "issues": [
+                {
+                    "category": issue.category.value,
+                    "severity": issue.severity.value,
+                    "message": issue.message,
+                    "stanza_index": issue.stanza_index,
+                    "verse_index": issue.verse_index,
+                    "line_number": issue.line_number,
+                }
+                for issue in form_analysis.issues
+            ],
+        },
+        "figures": {
+            "total": len(figures_analysis.figures),
+            "counts_by_category": figures_analysis.counts_by_category,
+            "items": [
+                {
+                    "figure_type": fig.figure_type,
+                    "label": fig.label,
+                    "category": fig.category.value,
+                    "description": fig.description,
+                    "excerpt": fig.excerpt,
+                    "verse_indexes": fig.verse_indexes,
+                    "line_numbers": fig.line_numbers,
+                    "stanza_index": fig.stanza_index,
+                    "confidence": fig.confidence,
+                }
+                for fig in figures_analysis.figures
+            ],
         },
         "lexical": {
             "nb_tokens": lexical.nb_tokens,

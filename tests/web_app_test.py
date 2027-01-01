@@ -29,8 +29,15 @@ def test_index_serves_html():
     assert "backdrop-content" in response.text
     assert "margin-content" in response.text
     assert 'data-tab="rhymes"' in response.text
+    assert 'data-tab="form"' in response.text
+    assert 'data-tab="figures"' in response.text
     assert 'data-tab="lexical"' in response.text
     assert 'data-tab="synonyms"' not in response.text
+    assert "form-card" in response.text
+    assert "figures-card" in response.text
+    assert "figures-list" in response.text
+    assert "target-form-select" in response.text
+    assert "target-meter-select" in response.text
     assert "context-menu" in response.text
     assert "synonyms-panel" in response.text
     assert "synonyms-back-btn" in response.text
@@ -200,3 +207,53 @@ def test_synonyms_endpoint_verse_end_and_missing_line():
     )
     assert res_blank.status_code == 200
     assert res_blank.json() == {"found": False, "candidates": []}
+
+
+def test_analyze_with_target_form_and_meter():
+    res = client.post(
+        "/api/analyze",
+        json={
+            "text": CORRESPONDANCES,
+            "syllable_mode": "metric",
+            "target_form": "sonnet",
+            "target_meter": 12,
+        },
+    )
+    assert res.status_code == 200
+    form = res.json()["form"]
+    assert form["detected_form_id"] == "quatrains"
+    assert form["target_form"] == "sonnet"
+    assert form["target_meter"] == 12
+    assert form["is_active_target"] is True
+    assert form["is_valid"] is False
+    assert form["error_count"] >= 1
+    assert any(issue["category"] == "structure" for issue in form["issues"])
+    assert form["expected_syllables_by_line"] == {"1": 12, "2": 12, "3": 12, "4": 12}
+
+    res_quatrain = client.post(
+        "/api/analyze",
+        json={
+            "text": CORRESPONDANCES,
+            "syllable_mode": "metric",
+            "target_form": "quatrains",
+            "target_meter": 12,
+        },
+    )
+    assert res_quatrain.status_code == 200
+    q_form = res_quatrain.json()["form"]
+    assert q_form["is_valid"] is True
+    assert q_form["error_count"] == 0
+
+
+def test_analyze_includes_figures_of_style():
+    poem = (
+        "Vaste comme la nuit et comme la clarté,\n"
+        "Comme l'ambre, le musc, le benjoin et l'encens."
+    )
+    res = client.post("/api/analyze", json={"text": poem})
+    assert res.status_code == 200
+    figures = res.json()["figures"]
+    assert figures["total"] >= 3
+    assert set(figures["counts_by_category"]) == {"sound", "repetition", "imagery"}
+    types = {item["figure_type"] for item in figures["items"]}
+    assert {"simile", "antithesis", "enumeration"}.issubset(types)

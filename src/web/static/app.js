@@ -34,6 +34,14 @@
     tolerantRhymes: true,
     showIpa: true,
     activeTab: "rhymes",
+    targetForm: "libre",
+    targetMeter: "libre",
+    focusLine: null,
+    focusTimer: null,
+    figureCategoryFilter: "all",
+    hoverFigureLines: [],
+    lockedFigureKey: null,
+    lockedFigureLines: [],
     rewriteMode: false,
     contextTarget: null,
     synonymState: {
@@ -65,8 +73,24 @@
 
   const analysisView = document.getElementById("analysis-view");
   const rhymesCard = document.getElementById("rhymes-card");
+  const formCard = document.getElementById("form-card");
+  const figuresCard = document.getElementById("figures-card");
   const lexicalCard = document.getElementById("lexical-card");
   const tabButtons = document.querySelectorAll("#analysis-tabs [data-tab]");
+  const tabFormBtn = document.getElementById("tab-form-btn");
+
+  const figuresCountBadge = document.getElementById("figures-count-badge");
+  const figuresFiltersEl = document.getElementById("figures-filters");
+  const figuresListEl = document.getElementById("figures-list");
+  const figuresEmptyEl = document.getElementById("figures-empty");
+
+  const formDetectedBadge = document.getElementById("form-detected-badge");
+  const formDetectedSummary = document.getElementById("form-detected-summary");
+  const targetFormSelect = document.getElementById("target-form-select");
+  const targetMeterSelect = document.getElementById("target-meter-select");
+  const formRulesHint = document.getElementById("form-rules-hint");
+  const formStatusBanner = document.getElementById("form-status-banner");
+  const formIssuesEl = document.getElementById("form-issues");
 
   const synonymsPanel = document.getElementById("synonyms-panel");
   const synonymsBackBtn = document.getElementById("synonyms-back-btn");
@@ -101,6 +125,28 @@
   const toggleIpaBtn = document.getElementById("toggle-ipa");
   const clearBtn = document.getElementById("clear-btn");
 
+  const ISSUE_CATEGORY_LABELS = {
+    structure: "Structure",
+    meter: "Mètre",
+    rhyme: "Rime",
+    gender: "Genre",
+  };
+
+  const DEFAULT_METER_BY_FORM = {
+    libre: "libre",
+    haiku: "libre",
+    tanka: "libre",
+    sonnet: "12",
+    sonnet_libre: "12",
+    quatrains: "isometric",
+    distiques: "12",
+  };
+
+  const FIXED_METER_LABELS = {
+    haiku: "5–7–5 (fixe)",
+    tanka: "5–7–5–7–7 (fixe)",
+  };
+
   function setActiveTab(tab) {
     state.activeTab = tab;
     tabButtons.forEach((btn) => {
@@ -109,7 +155,56 @@
       btn.setAttribute("aria-selected", String(isActive));
     });
     rhymesCard.classList.toggle("hidden", tab !== "rhymes");
+    formCard.classList.toggle("hidden", tab !== "form");
+    figuresCard.classList.toggle("hidden", tab !== "figures");
     lexicalCard.classList.toggle("hidden", tab !== "lexical");
+  }
+
+  function syncMeterSelectForForm() {
+    const fixedLabel = FIXED_METER_LABELS[state.targetForm];
+    const existingFixed = targetMeterSelect.querySelector('option[data-fixed="true"]');
+    if (existingFixed) {
+      existingFixed.remove();
+    }
+    if (fixedLabel) {
+      const opt = document.createElement("option");
+      opt.value = "libre";
+      opt.textContent = fixedLabel;
+      opt.dataset.fixed = "true";
+      targetMeterSelect.prepend(opt);
+      targetMeterSelect.value = "libre";
+      targetMeterSelect.disabled = true;
+    } else {
+      targetMeterSelect.disabled = false;
+      targetMeterSelect.value = state.targetMeter;
+    }
+  }
+
+  function focusEditorLine(lineNumber) {
+    if (!lineNumber || lineNumber < 1) return;
+    const lineH =
+      parseFloat(getComputedStyle(editorFrame).getPropertyValue("--line-h")) || 32;
+    const targetTop = Math.max(0, (lineNumber - 1) * lineH - lineH * 1.5);
+    editorScroll.scrollTo({ top: targetTop, behavior: "smooth" });
+
+    // Place caret at start of the target line
+    const lines = poemInput.value.split("\n");
+    if (lineNumber <= lines.length) {
+      let charPos = 0;
+      for (let i = 0; i < lineNumber - 1; i += 1) {
+        charPos += lines[i].length + 1;
+      }
+      poemInput.focus({ preventScroll: true });
+      poemInput.setSelectionRange(charPos, charPos);
+    }
+
+    state.focusLine = lineNumber;
+    renderEditorTracks();
+    clearTimeout(state.focusTimer);
+    state.focusTimer = setTimeout(() => {
+      state.focusLine = null;
+      renderEditorTracks();
+    }, 2200);
   }
 
   function updateModeExplanation() {
@@ -150,6 +245,17 @@
         });
       });
     }
+    const expectedByLine =
+      (state.lastData &&
+        state.lastData.form &&
+        state.lastData.form.expected_syllables_by_line) ||
+      {};
+
+    const activeFigureLines = new Set(
+      state.hoverFigureLines.length
+        ? state.hoverFigureLines
+        : state.lockedFigureLines
+    );
 
     const gutterHtml = [];
     const backdropHtml = [];
@@ -160,10 +266,19 @@
       const labelAttr = verse
         ? ` data-rhyme-line="${escapeHtml(verse.rhyme_label)}"`
         : "";
-      gutterHtml.push(`<div class="gutter-line"${labelAttr}>${lineNo}</div>`);
+      const focusClasses = [
+        state.focusLine === lineNo ? "is-issue-focus" : "",
+        activeFigureLines.has(lineNo) ? "is-figure-focus" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const focusAttr = focusClasses ? ` ${focusClasses}` : "";
+      gutterHtml.push(
+        `<div class="gutter-line${focusAttr}"${labelAttr}>${lineNo}</div>`
+      );
 
       if (!verse) {
-        backdropHtml.push('<div class="backdrop-row"></div>');
+        backdropHtml.push(`<div class="backdrop-row${focusAttr}"></div>`);
         marginHtml.push('<div class="margin-row"></div>');
         continue;
       }
@@ -171,14 +286,26 @@
       const ipaHtml = state.showIpa
         ? `<span class="backdrop-ipa${verse.has_unknown ? " has-unknown" : ""}">${escapeHtml(verse.ipa || "")}</span>`
         : "";
-      backdropHtml.push(`<div class="backdrop-row"${labelAttr}>${ipaHtml}</div>`);
+      backdropHtml.push(
+        `<div class="backdrop-row${focusAttr}"${labelAttr}>${ipaHtml}</div>`
+      );
 
       const c = rhymeColor(verse.rhyme_label);
       const syllText = verse.nb_unknown ? `${verse.nb_syll}+` : `${verse.nb_syll}`;
-      const syllClass = verse.nb_unknown ? "syll-pill is-unknown" : "syll-pill";
-      const syllTitle = verse.nb_unknown
-        ? `${verse.nb_unknown} mot(s) inconnu(s)`
-        : `${verse.nb_syll} syllabes`;
+      const expectedSyll = expectedByLine[String(lineNo)];
+      const isMeterMismatch =
+        expectedSyll != null &&
+        !verse.nb_unknown &&
+        verse.nb_syll !== expectedSyll;
+      let syllClass = "syll-pill";
+      let syllTitle = `${verse.nb_syll} syllabes`;
+      if (verse.nb_unknown) {
+        syllClass = "syll-pill is-unknown";
+        syllTitle = `${verse.nb_unknown} mot(s) inconnu(s)`;
+      } else if (isMeterMismatch) {
+        syllClass = "syll-pill is-meter-mismatch";
+        syllTitle = `${verse.nb_syll} syllabes (${expectedSyll} attendues)`;
+      }
 
       marginHtml.push(
         `<div class="margin-row"${labelAttr}>` +
@@ -377,6 +504,243 @@
     renderFreqBars(topLemmasEl, lexical.top_lemmas);
   }
 
+  function renderForm(form) {
+    if (!form || !form.total_verses) {
+      tabFormBtn.textContent = "Forme";
+      formDetectedBadge.textContent = "—";
+      formDetectedSummary.textContent =
+        "Écrivez un poème pour détecter automatiquement sa forme.";
+      formRulesHint.textContent = form ? form.target_rules_summary || "" : "";
+      formStatusBanner.className = "form-status-banner is-neutral";
+      formStatusBanner.textContent =
+        state.targetForm === "libre" && state.targetMeter === "libre"
+          ? "Aucun objectif imposé : vous écrivez librement."
+          : "En attente de texte pour vérifier cet objectif.";
+      formIssuesEl.innerHTML = "";
+      return;
+    }
+
+    formDetectedBadge.textContent = form.detected_form_label;
+    const structStr = (form.stanza_structure || []).join("–");
+    const stanzaCount = (form.stanza_structure || []).length;
+    const stanzaLabel = stanzaCount <= 1 ? "strophe" : "strophes";
+    formDetectedSummary.textContent =
+      `Mètre détecté : ${form.detected_meter_label} · ` +
+      `${stanzaCount} ${stanzaLabel} (${structStr})`;
+    formRulesHint.textContent = form.target_rules_summary || "";
+
+    const errorCount = form.error_count || 0;
+    const warningCount = form.warning_count || 0;
+
+    if (form.is_active_target && errorCount > 0) {
+      tabFormBtn.textContent = `Forme (${errorCount})`;
+    } else {
+      tabFormBtn.textContent = "Forme";
+    }
+
+    if (!form.is_active_target) {
+      formStatusBanner.className = "form-status-banner is-neutral";
+      formStatusBanner.textContent =
+        "Aucun objectif imposé : vous écrivez librement.";
+      formIssuesEl.innerHTML = "";
+      return;
+    }
+
+    if (form.is_valid) {
+      formStatusBanner.className = "form-status-banner is-valid";
+      formStatusBanner.textContent =
+        warningCount > 0
+          ? `Conforme à l'objectif (${warningCount} conseil${warningCount > 1 ? "s" : ""})`
+          : "Conforme à l'objectif choisi.";
+    } else {
+      const warnSuffix =
+        warningCount > 0
+          ? ` · ${warningCount} conseil${warningCount > 1 ? "s" : ""}`
+          : "";
+      formStatusBanner.className = "form-status-banner is-invalid";
+      formStatusBanner.textContent =
+        `${errorCount} écart${errorCount > 1 ? "s" : ""}${warnSuffix}`;
+    }
+
+    const issues = form.issues || [];
+    if (!issues.length) {
+      formIssuesEl.innerHTML = "";
+      return;
+    }
+
+    formIssuesEl.innerHTML = issues
+      .map((issue, idx) => {
+        const badgeClass =
+          issue.severity === "error"
+            ? "issue-badge is-error"
+            : "issue-badge is-warning";
+        const catLabel = ISSUE_CATEGORY_LABELS[issue.category] || issue.category;
+        const inner =
+          `<span class="${badgeClass}">${escapeHtml(catLabel)}</span>` +
+          `<span>${escapeHtml(issue.message)}</span>`;
+        if (issue.line_number != null) {
+          return (
+            `<button type="button" class="form-issue-item form-issue-btn"` +
+            ` data-issue-line="${issue.line_number}" data-issue-idx="${idx}"` +
+            ` title="Aller à la ligne ${issue.line_number}">${inner}</button>`
+          );
+        }
+        return `<div class="form-issue-item">${inner}</div>`;
+      })
+      .join("");
+
+    formIssuesEl.querySelectorAll("[data-issue-line]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        focusEditorLine(Number(btn.dataset.issueLine));
+      });
+    });
+  }
+
+  const FIGURE_FILTER_DEFS = [
+    { key: "all", label: "Toutes" },
+    { key: "sound", label: "Sonorités" },
+    { key: "repetition", label: "Construction" },
+    { key: "imagery", label: "Images" },
+  ];
+
+  function updateFigureHighlight() {
+    const activeLines = new Set(
+      state.hoverFigureLines.length
+        ? state.hoverFigureLines
+        : state.lockedFigureLines
+    );
+    const gutterRows = gutterContent.querySelectorAll(".gutter-line");
+    const backdropRows = backdropContent.querySelectorAll(".backdrop-row");
+    gutterRows.forEach((row, idx) => {
+      row.classList.toggle("is-figure-focus", activeLines.has(idx + 1));
+    });
+    backdropRows.forEach((row, idx) => {
+      row.classList.toggle("is-figure-focus", activeLines.has(idx + 1));
+    });
+  }
+
+  function renderFigures(figures) {
+    const items = (figures && figures.items) || [];
+    const total = figures ? figures.total || 0 : 0;
+    const counts = (figures && figures.counts_by_category) || {};
+
+    figuresCountBadge.textContent = String(total);
+
+    figuresFiltersEl.innerHTML = FIGURE_FILTER_DEFS.map((def) => {
+      const c = def.key === "all" ? total : counts[def.key] || 0;
+      const isActive = state.figureCategoryFilter === def.key;
+      return (
+        `<button type="button" class="fig-filter-pill${isActive ? " active" : ""}"` +
+        ` data-fig-cat="${def.key}">${escapeHtml(def.label)} (${c})</button>`
+      );
+    }).join("");
+
+    figuresFiltersEl.querySelectorAll("[data-fig-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.figureCategoryFilter = btn.dataset.figCat;
+        state.hoverFigureLines = [];
+        renderFigures(state.lastData && state.lastData.figures);
+        updateFigureHighlight();
+      });
+    });
+
+    if (!poemInput.value.trim()) {
+      figuresListEl.innerHTML = "";
+      figuresEmptyEl.textContent =
+        "Écrivez un poème pour repérer automatiquement les figures de style.";
+      figuresEmptyEl.classList.remove("hidden");
+      return;
+    }
+
+    const filtered =
+      state.figureCategoryFilter === "all"
+        ? items
+        : items.filter((fig) => fig.category === state.figureCategoryFilter);
+
+    if (!filtered.length) {
+      figuresListEl.innerHTML = "";
+      figuresEmptyEl.textContent =
+        state.figureCategoryFilter === "all"
+          ? "Aucune figure de style détectée pour le moment."
+          : "Aucune figure dans cette catégorie.";
+      figuresEmptyEl.classList.remove("hidden");
+      return;
+    }
+
+    figuresEmptyEl.classList.add("hidden");
+    const validKeys = new Set(
+      items.map((f) => `${f.figure_type}:${f.verse_indexes.join(",")}`)
+    );
+    if (state.lockedFigureKey && !validKeys.has(state.lockedFigureKey)) {
+      state.lockedFigureKey = null;
+      state.lockedFigureLines = [];
+    }
+
+    figuresListEl.innerHTML = filtered
+      .map((fig, idx) => {
+        const key = `${fig.figure_type}:${fig.verse_indexes.join(",")}`;
+        const isLocked = state.lockedFigureKey === key;
+        const versesLabel =
+          fig.verse_indexes.length === 1
+            ? `v. ${fig.verse_indexes[0]}`
+            : `v. ${fig.verse_indexes.join(", ")}`;
+        const semanticTag =
+          fig.confidence === "semantic"
+            ? '<span class="figure-semantic-tag" title="Détection vectorielle et syntaxique">piste</span>'
+            : "";
+        return (
+          `<button type="button" class="figure-item${isLocked ? " active" : ""}"` +
+          ` data-fig-idx="${idx}" data-fig-key="${escapeHtml(key)}">` +
+          `<div class="figure-head">` +
+          `<span class="figure-head-left">` +
+          `<span class="figure-badge cat-${escapeHtml(fig.category)}">${escapeHtml(fig.label)}</span>` +
+          `${semanticTag}` +
+          `</span>` +
+          `<span class="figure-verses">${escapeHtml(versesLabel)}</span>` +
+          `</div>` +
+          `<div class="figure-desc">${escapeHtml(fig.description)}</div>` +
+          `<div class="figure-excerpt" title="${escapeHtml(fig.excerpt)}">« ${escapeHtml(fig.excerpt)} »</div>` +
+          `</button>`
+        );
+      })
+      .join("");
+
+    figuresListEl.querySelectorAll("[data-fig-idx]").forEach((btn) => {
+      const fig = filtered[Number(btn.dataset.figIdx)];
+      const key = btn.dataset.figKey;
+      if (!fig) return;
+      btn.addEventListener("mouseenter", () => {
+        state.hoverFigureLines = fig.line_numbers || [];
+        updateFigureHighlight();
+      });
+      btn.addEventListener("mouseleave", () => {
+        state.hoverFigureLines = [];
+        updateFigureHighlight();
+      });
+      btn.addEventListener("click", () => {
+        if (state.lockedFigureKey === key) {
+          state.lockedFigureKey = null;
+          state.lockedFigureLines = [];
+        } else {
+          state.lockedFigureKey = key;
+          state.lockedFigureLines = fig.line_numbers || [];
+          if (fig.line_numbers && fig.line_numbers.length) {
+            const firstLine = Math.min(...fig.line_numbers);
+            const lineH =
+              parseFloat(getComputedStyle(editorFrame).getPropertyValue("--line-h")) ||
+              32;
+            const targetTop = Math.max(0, (firstLine - 1) * lineH - lineH * 1.5);
+            editorScroll.scrollTo({ top: targetTop, behavior: "smooth" });
+          }
+        }
+        figuresListEl.querySelectorAll(".figure-item").forEach((el) => {
+          el.classList.toggle("active", el.dataset.figKey === state.lockedFigureKey);
+        });
+        updateFigureHighlight();
+      });
+    });
+  }
+
   function renderAnalysis(data) {
     state.lastData = data;
     const validLabels = new Set(
@@ -389,6 +753,8 @@
     }
     const stanzas = (data && data.stanzas) || [];
     renderRhymes(data && data.rhymes, stanzas);
+    renderForm(data && data.form);
+    renderFigures(data && data.figures);
     renderLexical(data && data.lexical);
     renderEditorTracks();
   }
@@ -416,6 +782,11 @@
           title: titleInput.value,
           syllable_mode: state.syllableMode,
           tolerant_rhymes: state.tolerantRhymes,
+          target_form: state.targetForm,
+          target_meter:
+            state.targetMeter === "libre" || state.targetMeter === "isometric"
+              ? state.targetMeter
+              : Number(state.targetMeter),
         }),
       });
       if (!response.ok) {
@@ -811,6 +1182,26 @@
     });
   });
 
+  targetFormSelect.addEventListener("change", () => {
+    state.targetForm = targetFormSelect.value;
+    state.targetMeter = DEFAULT_METER_BY_FORM[state.targetForm] || "libre";
+    syncMeterSelectForForm();
+    if (poemInput.value.trim()) {
+      scheduleAnalyze(0);
+    } else {
+      renderForm(null);
+    }
+  });
+
+  targetMeterSelect.addEventListener("change", () => {
+    state.targetMeter = targetMeterSelect.value;
+    if (poemInput.value.trim()) {
+      scheduleAnalyze(0);
+    } else {
+      renderForm(null);
+    }
+  });
+
   document.querySelectorAll("[data-syll-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.syllableMode = btn.dataset.syllMode;
@@ -860,12 +1251,16 @@
     }
     state.lockedRhyme = null;
     state.hoverRhyme = null;
+    state.hoverFigureLines = [];
+    state.lockedFigureKey = null;
+    state.lockedFigureLines = [];
     updateLocalMeta();
     renderAnalysis(null);
     poemInput.focus();
   });
 
   // Init
+  syncMeterSelectForForm();
   setActiveTab(state.activeTab);
   updateModeExplanation();
   updateLocalMeta();

@@ -4,10 +4,15 @@ from models import GrammaticalCategory, Poem, Token, Verse
 
 nlp = stanza.Pipeline(
     lang="fr",
-    processors="tokenize,pos,lemma",
+    processors="tokenize,pos,lemma,depparse",
     verbose=False,
     download_method=stanza.DownloadMethod.REUSE_RESOURCES,
 )
+
+
+def get_stanza_pretrain():
+    """Retourne les embeddings pré-entraînés déjà chargés par Stanza."""
+    return nlp.processors["pos"].pretrain
 
 
 def _parse_feats(raw_feats: str | None) -> dict[str, str]:
@@ -21,7 +26,7 @@ def _parse_feats(raw_feats: str | None) -> dict[str, str]:
     return feats
 
 
-def _build_token(raw_tok, index: int) -> Token:
+def _build_token(raw_tok, index: int, sent_id: int | None = None) -> Token:
     if len(raw_tok.words) == 1:
         word = raw_tok.words[0]
         return Token(
@@ -30,6 +35,10 @@ def _build_token(raw_tok, index: int) -> Token:
             pos=GrammaticalCategory[word.upos],
             lemma=word.lemma,
             feats=_parse_feats(word.feats),
+            sent_id=sent_id,
+            word_id=word.id,
+            head_id=word.head,
+            deprel=word.deprel,
         )
 
     # Multi-word contraction (e.g. "du", "au", "aux", "des"): keep surface form
@@ -41,6 +50,10 @@ def _build_token(raw_tok, index: int) -> Token:
         pos=GrammaticalCategory[head.upos],
         lemma=raw_tok.text.lower(),
         feats=_parse_feats(head.feats),
+        sent_id=sent_id,
+        word_id=head.id,
+        head_id=head.head,
+        deprel=head.deprel,
     )
 
 
@@ -49,11 +62,11 @@ def tokenize(verse: str) -> list[Token]:
     doc = nlp(verse)
     i = 1
 
-    for sent in doc.sentences:
+    for sent_id, sent in enumerate(doc.sentences, start=1):
         for raw_tok in sent.tokens:
             if not raw_tok.words:
                 continue
-            tokens.append(_build_token(raw_tok, i))
+            tokens.append(_build_token(raw_tok, i, sent_id=sent_id))
             i += 1
     return tokens
 
@@ -84,7 +97,7 @@ def tokenize_poem(poem: Poem) -> Poem:
     doc = nlp(joined_text)
     span_idx = 0
 
-    for sent in doc.sentences:
+    for sent_id, sent in enumerate(doc.sentences, start=1):
         for raw_tok in sent.tokens:
             if not raw_tok.words:
                 continue
@@ -98,6 +111,8 @@ def tokenize_poem(poem: Poem) -> Poem:
             if span_idx >= len(spans):
                 break
             verse = spans[span_idx][2]
-            verse.tokens.append(_build_token(raw_tok, len(verse.tokens) + 1))
+            verse.tokens.append(
+                _build_token(raw_tok, len(verse.tokens) + 1, sent_id=sent_id)
+            )
 
     return poem

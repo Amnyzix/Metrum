@@ -135,6 +135,28 @@
             class="tab-btn"
             role="tab"
             aria-selected="false"
+            aria-controls="form-card"
+            data-tab="form"
+            id="tab-form-btn"
+          >
+            Forme
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="figures-card"
+            data-tab="figures"
+            id="tab-figures-btn"
+          >
+            Figures
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
             aria-controls="lexical-card"
             data-tab="lexical"
           >
@@ -153,6 +175,69 @@
           <div class="rhyme-groups" id="rhyme-groups"></div>
           <p class="card-hint" id="rhyme-hint">
             Écrivez au moins deux vers pour voir apparaître les rimes.
+          </p>
+        </section>
+
+        <!-- Carte Forme -->
+        <section class="verso-card hidden" id="form-card" role="tabpanel">
+          <div class="card-head">
+            <h2 class="section-label">Forme &amp; métrique</h2>
+            <span class="neutral-badge" id="form-detected-badge">—</span>
+          </div>
+          <div class="form-detected-box" id="form-detected-summary">
+            Écrivez un poème pour détecter automatiquement sa forme.
+          </div>
+
+          <div class="form-target-section">
+            <div class="form-target-grid">
+              <label class="form-field">
+                <span class="form-field-label">Objectif (facultatif)</span>
+                <select id="target-form-select" class="verso-select">
+                  <option value="libre">Libre (aucune contrainte)</option>
+                  <option value="haiku">Haïku</option>
+                  <option value="tanka">Tanka</option>
+                  <option value="sonnet">Sonnet classique</option>
+                  <option value="sonnet_libre">Sonnet libre</option>
+                  <option value="quatrains">Quatrains</option>
+                  <option value="distiques">Distiques</option>
+                </select>
+              </label>
+
+              <label class="form-field">
+                <span class="form-field-label">Mètre cible</span>
+                <select id="target-meter-select" class="verso-select">
+                  <option value="libre">Libre</option>
+                  <option value="isometric">Isométrique</option>
+                  <option value="12">Alexandrin (12)</option>
+                  <option value="10">Décasyllabe (10)</option>
+                  <option value="8">Octosyllabe (8)</option>
+                  <option value="7">Heptasyllabe (7)</option>
+                  <option value="6">Hexasyllabe (6)</option>
+                </select>
+              </label>
+            </div>
+            <p class="form-rules-hint" id="form-rules-hint"></p>
+          </div>
+
+          <div class="form-status-banner is-neutral" id="form-status-banner">
+            Aucun objectif imposé : vous écrivez librement.
+          </div>
+          <div class="form-issues" id="form-issues"></div>
+        </section>
+
+        <!-- Carte Figures de style -->
+        <section class="verso-card hidden" id="figures-card" role="tabpanel">
+          <div class="card-head">
+            <h2 class="section-label">Figures de style</h2>
+            <span class="neutral-badge" id="figures-count-badge">0</span>
+          </div>
+          <div class="figures-filters" id="figures-filters" role="group" aria-label="Filtrer par catégorie de figure"></div>
+          <div class="figures-list" id="figures-list"></div>
+          <p class="card-hint" id="figures-empty">
+            Écrivez un poème pour repérer automatiquement les figures de style.
+          </p>
+          <p class="figures-footnote" id="figures-footnote">
+            Répétitions et sonorités par règles exactes ; oxymores étendus, personnifications et métaphores « N de N » repérés par syntaxe et vecteurs (pistes sémantiques).
           </p>
         </section>
 

@@ -38,6 +38,10 @@ class Token:
     lemma: str | None = None
     feats: dict[str, str] = field(default_factory=dict)
     prononciations: list[Prononciation] = field(default_factory=list)
+    sent_id: int | None = None
+    word_id: int | None = None
+    head_id: int | None = None
+    deprel: str | None = None
 
     @property
     def best_prononciation(self) -> Prononciation | None:
@@ -168,8 +172,78 @@ class SynonymSearchResult:
     candidates: list[SynonymCandidate]
 
 
+class IssueSeverity(Enum):
+    ERROR = "error"
+    WARNING = "warning"
+
+
+class IssueCategory(Enum):
+    STRUCTURE = "structure"
+    METER = "meter"
+    RHYME = "rhyme"
+    GENDER = "gender"
+
+
+@dataclass
+class FormIssue:
+    category: IssueCategory
+    severity: IssueSeverity
+    message: str
+    stanza_index: int | None = None
+    verse_index: int | None = None
+    line_number: int | None = None
+
+
+@dataclass
+class FormAnalysis:
+    detected_form_id: str
+    detected_form_label: str
+    detected_meter_label: str
+    dominant_syllables: int | None
+    stanza_structure: list[int]
+    total_verses: int
+
+    target_form: str
+    target_form_label: str
+    target_meter: str | int
+    target_meter_label: str
+    target_rules_summary: str
+    is_active_target: bool
+
+    is_valid: bool
+    issues: list[FormIssue] = field(default_factory=list)
+    expected_syllables_by_line: dict[int, int] = field(default_factory=dict)
+
+
+class FigureCategory(Enum):
+    SOUND = "sound"
+    REPETITION = "repetition"
+    IMAGERY = "imagery"
+
+
+@dataclass
+class StyleFigure:
+    figure_type: str
+    label: str
+    category: FigureCategory
+    description: str
+    excerpt: str
+    verse_indexes: list[int]
+    line_numbers: list[int]
+    stanza_index: int | None = None
+    confidence: str = "certain"
+
+
+@dataclass
+class FiguresAnalysis:
+    figures: list[StyleFigure] = field(default_factory=list)
+    counts_by_category: dict[str, int] = field(default_factory=dict)
+
+
 @dataclass
 class PoemAnalysis:
     poem: Poem
     lexical: LexicalAnalysis
     rhymes: RhymeAnalysis | None = None
+    form: FormAnalysis | None = None
+    figures: FiguresAnalysis | None = None
