@@ -1,18 +1,24 @@
+from functools import lru_cache
+
 import stanza
 
-from models import GrammaticalCategory, Poem, Token, Verse
+from metrum.core.models import GrammaticalCategory, Poem, Token, Verse
 
-nlp = stanza.Pipeline(
-    lang="fr",
-    processors="tokenize,pos,lemma,depparse",
-    verbose=False,
-    download_method=stanza.DownloadMethod.REUSE_RESOURCES,
-)
+
+@lru_cache(maxsize=1)
+def get_nlp():
+    """Charge paresseusement le pipeline Stanza français (avec ``depparse``)."""
+    return stanza.Pipeline(
+        lang="fr",
+        processors="tokenize,pos,lemma,depparse",
+        verbose=False,
+        download_method=stanza.DownloadMethod.REUSE_RESOURCES,
+    )
 
 
 def get_stanza_pretrain():
     """Retourne les embeddings pré-entraînés déjà chargés par Stanza."""
-    return nlp.processors["pos"].pretrain
+    return get_nlp().processors["pos"].pretrain
 
 
 def _parse_feats(raw_feats: str | None) -> dict[str, str]:
@@ -59,7 +65,7 @@ def _build_token(raw_tok, index: int, sent_id: int | None = None) -> Token:
 
 def tokenize(verse: str) -> list[Token]:
     tokens = []
-    doc = nlp(verse)
+    doc = get_nlp()(verse)
     i = 1
 
     for sent_id, sent in enumerate(doc.sentences, start=1):
@@ -94,7 +100,7 @@ def tokenize_poem(poem: Poem) -> Poem:
         return poem
 
     joined_text = "".join(parts)
-    doc = nlp(joined_text)
+    doc = get_nlp()(joined_text)
     span_idx = 0
 
     for sent_id, sent in enumerate(doc.sentences, start=1):

@@ -1,7 +1,7 @@
 import pytest
 
-from models import GrammaticalCategory, Prononciation, Token
-from phonetic_engine import (
+from metrum.core.models import GrammaticalCategory, Prononciation, Token
+from metrum.core.phonetics import (
     get_best_prononciation,
     get_prononciations,
     lexique_to_ipa,

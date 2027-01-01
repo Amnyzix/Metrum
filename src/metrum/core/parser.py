@@ -1,9 +1,9 @@
-from models import Poem, Stanza, Verse
+from metrum.core.models import Poem, Stanza, Verse
 
 
 class PoemParser:
     @staticmethod
-    def parse(source_text):
+    def parse(source_text: str) -> Poem:
         poem = Poem(source_text, [], None)
 
         verses = []

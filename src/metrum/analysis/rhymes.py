@@ -1,18 +1,59 @@
 from collections import Counter
+from dataclasses import dataclass
+from enum import Enum
 
-from models import (
-    GrammaticalCategory,
-    Poem,
-    Prononciation,
-    RhymeAnalysis,
-    RhymeGender,
-    RhymeGroup,
-    RhymeQuality,
-    StanzaRhymePattern,
-    Token,
-    VerseRhyme,
-)
-from phonetic_engine import LEXIQUE_VOWELS
+from metrum.core.models import GrammaticalCategory, Poem, Prononciation, Token
+from metrum.core.phonetics import LEXIQUE_VOWELS
+
+
+class RhymeGender(Enum):
+    MASCULINE = "masculine"
+    FEMININE = "feminine"
+
+
+class RhymeQuality(Enum):
+    POOR = "pauvre"
+    SUFFICIENT = "suffisante"
+    RICH = "riche"
+
+
+class StanzaRhymePattern(Enum):
+    COUPLET = "suivies"
+    ALTERNATING = "croisées"
+    ENCLOSED = "embrassées"
+    MONORHYME = "monorimes"
+    OTHER = "libre"
+
+
+@dataclass
+class VerseRhyme:
+    verse_index: int
+    word: str | None
+    phon: str | None
+    rhyme_sound: str | None
+    gender: RhymeGender | None
+    label: str
+
+
+@dataclass
+class RhymeGroup:
+    label: str
+    sound: str
+    verse_indexes: list[int]
+    words: list[str]
+    quality: RhymeQuality
+    genders: set[RhymeGender]
+    has_identical_words: bool = False
+
+
+@dataclass
+class RhymeAnalysis:
+    verse_rhymes: list[VerseRhyme]
+    groups: list[RhymeGroup]
+    scheme: str
+    stanza_schemes: list[str]
+    stanza_patterns: list[StanzaRhymePattern]
+
 
 _TONIC_VOWELS = LEXIQUE_VOWELS - {"°"}
 _TOLERANT_VOWEL_MAP: dict[str, str] = {

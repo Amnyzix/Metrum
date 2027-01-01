@@ -1,6 +1,5 @@
-from parser import PoemParser
-
-from models import Poem, Stanza, Verse
+from metrum.core.models import Poem, Stanza, Verse
+from metrum.core.parser import PoemParser
 
 
 def test_empty_poem():

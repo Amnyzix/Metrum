@@ -1,11 +1,10 @@
-from parser import PoemParser
-
 import pytest
 
-from models import SyllableMode
-from phonetic_engine import enrich_poem_phonetics
-from prosody import count_verse_syllables
-from tokenizer import tokenize_poem
+from metrum.core.models import SyllableMode
+from metrum.core.parser import PoemParser
+from metrum.core.phonetics import enrich_poem_phonetics
+from metrum.core.prosody import count_verse_syllables
+from metrum.core.tokenizer import tokenize_poem
 
 
 def _analyze_verses(text: str):

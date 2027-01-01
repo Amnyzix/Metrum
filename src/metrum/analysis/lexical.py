@@ -1,4 +1,17 @@
-from models import GrammaticalCategory, LexicalAnalysis, Token
+from dataclasses import dataclass
+
+from metrum.core.models import GrammaticalCategory, Token
+
+
+@dataclass
+class LexicalAnalysis:
+    nb_tokens: int
+    nb_words: int
+    nb_punctuation: int
+    nb_distinct_words: int
+
+    word_freq: dict[str, int]
+    lemma_freq: dict[str, int]
 
 
 def analyze(tokens: list[Token]) -> LexicalAnalysis:
@@ -6,8 +19,8 @@ def analyze(tokens: list[Token]) -> LexicalAnalysis:
     nb_punctuation = 0
     nb_distinct_words = 0
 
-    word_freq = {}
-    lemma_freq = {}
+    word_freq: dict[str, int] = {}
+    lemma_freq: dict[str, int] = {}
 
     for token in tokens:
         if token.pos == GrammaticalCategory.PUNCT:

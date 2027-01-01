@@ -1,5 +1,5 @@
-from models import GrammaticalCategory, Token
-from semantic_engine import (
+from metrum.core.models import GrammaticalCategory, Token
+from metrum.core.semantics import (
     check_polar_opposition,
     is_human_action_verb,
     is_inanimate_noun,

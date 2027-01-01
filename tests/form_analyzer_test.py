@@ -1,8 +1,7 @@
-from form_analyzer import analyze_form
-from models import (
+from metrum.analysis.form import IssueCategory, IssueSeverity, analyze_form
+from metrum.analysis.rhymes import analyze_rhymes
+from metrum.core.models import (
     GrammaticalCategory,
-    IssueCategory,
-    IssueSeverity,
     Poem,
     Prononciation,
     Stanza,
@@ -11,7 +10,6 @@ from models import (
     Verse,
     VerseSyllables,
 )
-from rhyme_analyzer import analyze_rhymes
 
 
 def _make_poem_from_spec(

@@ -1,17 +1,16 @@
-from parser import PoemParser
-
 import pytest
 
-from models import GrammaticalCategory, SyllableMode, Token, Verse
-from phonetic_engine import enrich_poem_phonetics
-from synonym_engine import (
-    _parse_pos_header,
-    _resolve_target_infover,
-    _stanza_feats_to_infover,
+from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
+from metrum.core.parser import PoemParser
+from metrum.core.phonetics import enrich_poem_phonetics
+from metrum.core.tokenizer import tokenize_poem
+from metrum.rewriting import (
     find_synonyms,
     load_thesaurus,
 )
-from tokenizer import tokenize_poem
+from metrum.rewriting import parse_pos_header as _parse_pos_header
+from metrum.rewriting import resolve_target_infover as _resolve_target_infover
+from metrum.rewriting import stanza_feats_to_infover as _stanza_feats_to_infover
 
 
 def _build_verse(text: str) -> Verse:

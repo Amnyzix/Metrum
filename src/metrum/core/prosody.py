@@ -1,4 +1,4 @@
-from models import (
+from metrum.core.models import (
     GrammaticalCategory,
     Prononciation,
     SyllableMode,
@@ -6,7 +6,7 @@ from models import (
     Verse,
     VerseSyllables,
 )
-from phonetic_engine import LEXIQUE_SEMIVOWELS, LEXIQUE_VOWELS
+from metrum.core.phonetics import LEXIQUE_SEMIVOWELS, LEXIQUE_VOWELS
 
 NON_ELIDING_LEMMAS: frozenset[str] = frozenset(
     {

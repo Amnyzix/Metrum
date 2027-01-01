@@ -1,17 +1,9 @@
-from parser import PoemParser
-
 import pytest
 
-from models import (
-    GrammaticalCategory,
-    Prononciation,
+from metrum.analysis.rhymes import (
     RhymeGender,
     RhymeQuality,
     StanzaRhymePattern,
-    Token,
-)
-from phonetic_engine import enrich_poem_phonetics
-from rhyme_analyzer import (
     analyze_rhymes,
     classify_rhyme_quality,
     common_suffix_length,
@@ -19,7 +11,10 @@ from rhyme_analyzer import (
     detect_stanza_pattern,
     extract_rhyme_sound,
 )
-from tokenizer import tokenize_poem
+from metrum.core.models import GrammaticalCategory, Prononciation, Token
+from metrum.core.parser import PoemParser
+from metrum.core.phonetics import enrich_poem_phonetics
+from metrum.core.tokenizer import tokenize_poem
 
 
 def _build_enriched_poem(text: str):

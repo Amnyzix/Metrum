@@ -1,149 +1,30 @@
-"""Détection et vérification de la forme poétique (haïku, tanka, sonnet, etc.).
-
-Ce module permet deux usages complémentaires, sans jamais contraindre l'auteur :
-
-1. **Détection automatique** : identifie la forme la plus probable du poème
-   (``Haïku``, ``Tanka``, ``Sonnet classique (français/italien)``,
-   ``Sonnet libre``, ``Quatrain(s)``, ``Distique(s)``, forme strophique simple
-   ou ``Forme libre``) ainsi que son mètre dominant.
-2. **Guidage vers un objectif facultatif** : compare le poème à une forme cible
-   (et éventuellement un mètre cible) et retourne des diagnostics précis
-   (structure des strophes, nombre de syllabes par vers, schéma de rimes,
-   conseils d'alternance des genres masculin/féminin).
-"""
+"""Détection et vérification de la forme poétique (haïku, tanka, sonnet, etc.)."""
 
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
 
-from models import (
+from metrum.analysis.form.models import (
     FormAnalysis,
     FormIssue,
+    FormSpec,
     IssueCategory,
     IssueSeverity,
-    Poem,
+)
+from metrum.analysis.form.specs import (
+    FORM_SPECS,
+    STANZA_SINGLE_NAMES,
+    format_meter_label,
+)
+from metrum.analysis.rhymes import (
     RhymeAnalysis,
     RhymeGender,
     StanzaRhymePattern,
-    SyllableMode,
-    Verse,
-    VerseSyllables,
+    _relabel_local,
+    detect_stanza_pattern,
 )
-from prosody import count_verse_syllables
-from rhyme_analyzer import _relabel_local, detect_stanza_pattern
-
-METER_NAMES: dict[int, str] = {
-    1: "Monosyllabe",
-    2: "Dissyllabe",
-    3: "Trisyllabe",
-    4: "Tétrasyllabe",
-    5: "Pentasyllabe",
-    6: "Hexasyllabe",
-    7: "Heptasyllabe",
-    8: "Octosyllabe",
-    9: "Ennéasyllabe",
-    10: "Décasyllabe",
-    11: "Hendécasyllabe",
-    12: "Alexandrin",
-}
-
-_STANZA_SINGLE_NAMES: dict[int, tuple[str, str]] = {
-    2: ("Distique", "Suite de distiques"),
-    3: ("Tercet", "Suite de tercets"),
-    4: ("Quatrain", "Suite de quatrains"),
-    5: ("Quintil", "Suite de quintils"),
-    6: ("Sizain", "Suite de sizains"),
-    8: ("Huitain", "Suite de huitains"),
-    10: ("Dizain", "Suite de dizains"),
-}
-
-
-@dataclass(frozen=True)
-class FormSpec:
-    """Description d'une forme poétique supportée par ``metrum``."""
-
-    form_id: str
-    label: str
-    rules_summary: str
-    fixed_syllables: tuple[int, ...] | None = None
-    expected_stanzas: tuple[tuple[int, ...], ...] | None = None
-    uniform_stanza_size: int | None = None
-    check_gender_alternation: bool = False
-
-
-FORM_SPECS: dict[str, FormSpec] = {
-    "libre": FormSpec(
-        form_id="libre",
-        label="Poème libre",
-        rules_summary=(
-            "Aucune contrainte imposée ; vous pouvez fixer un mètre seul si souhaité."
-        ),
-    ),
-    "haiku": FormSpec(
-        form_id="haiku",
-        label="Haïku",
-        rules_summary="1 strophe de 3 vers en 5–7–5 syllabes (sans rimes exigées).",
-        fixed_syllables=(5, 7, 5),
-        expected_stanzas=((3,),),
-    ),
-    "tanka": FormSpec(
-        form_id="tanka",
-        label="Tanka",
-        rules_summary=(
-            "5 vers (1 strophe ou 3 + 2) en 5–7–5–7–7 syllabes (sans rimes exigées)."
-        ),
-        fixed_syllables=(5, 7, 5, 7, 7),
-        expected_stanzas=((5,), (3, 2)),
-    ),
-    "sonnet": FormSpec(
-        form_id="sonnet",
-        label="Sonnet classique",
-        rules_summary=(
-            "4 strophes (4–4–3–3), quatrains ABBA ABBA, "
-            "tercets CCD EDE (français) ou CCD EED (italien)."
-        ),
-        expected_stanzas=((4, 4, 3, 3),),
-        check_gender_alternation=True,
-    ),
-    "sonnet_libre": FormSpec(
-        form_id="sonnet_libre",
-        label="Sonnet libre",
-        rules_summary=(
-            "4 strophes (4–4–3–3, 14 vers) rimées sans imposer "
-            "ABBA ABBA ni CCD EDE."
-        ),
-        expected_stanzas=((4, 4, 3, 3),),
-    ),
-    "quatrains": FormSpec(
-        form_id="quatrains",
-        label="Quatrains",
-        rules_summary=(
-            "Strophes de 4 vers à rimes régulières (ABAB, ABBA, AABB ou AAAA)."
-        ),
-        uniform_stanza_size=4,
-        check_gender_alternation=True,
-    ),
-    "distiques": FormSpec(
-        form_id="distiques",
-        label="Distiques",
-        rules_summary="Strophes de 2 vers rimant ensemble (rimes suivies AA, BB…).",
-        uniform_stanza_size=2,
-        check_gender_alternation=True,
-    ),
-}
-
-
-def format_meter_label(meter: str | int) -> str:
-    """Retourne un libellé lisible pour un mètre (ex. ``12 -> Alexandrin (12)``)."""
-    if meter == "libre":
-        return "Libre"
-    if meter == "isometric":
-        return "Isométrique"
-    if isinstance(meter, int):
-        name = METER_NAMES.get(meter)
-        return f"{name} ({meter})" if name else f"{meter} syllabes"
-    return str(meter)
+from metrum.core.models import Poem, SyllableMode, Verse, VerseSyllables
+from metrum.core.prosody import count_verse_syllables
 
 
 def _format_syll_list(counts: list[int]) -> str:
@@ -153,7 +34,6 @@ def _format_syll_list(counts: list[int]) -> str:
 def _compute_meter_stats(
     sylls: list[VerseSyllables],
 ) -> tuple[int | None, str]:
-    """Calcule le mètre dominant et son libellé descriptif."""
     known = [s.nb_syll for s in sylls if s.nb_unknown == 0]
     if not known:
         return None, "Indéterminé"
@@ -178,7 +58,6 @@ def _compute_meter_stats(
 
 
 def _classify_sonnet_rhymes(rhymes: RhymeAnalysis) -> str | None:
-    """Retourne ``'français'`` ou ``'italien'`` si les rimes sont classiques."""
     if len(rhymes.stanza_schemes) != 4:
         return None
     s1, s2, s3, s4 = rhymes.stanza_schemes
@@ -199,10 +78,7 @@ def detect_form_and_meter(
     rhymes: RhymeAnalysis,
     verse_syllables: list[VerseSyllables],
 ) -> tuple[str, str, str, int | None]:
-    """Détecte automatiquement la forme et le mètre d'un poème.
-
-    Retourne ``(form_id, form_label, meter_label, dominant_syllables)``.
-    """
+    """Détecte automatiquement la forme et le mètre d'un poème."""
     stanza_structure = [len(s.verses) for s in poem.stanzas]
     total_verses = sum(stanza_structure)
     if total_verses == 0:
@@ -251,7 +127,7 @@ def detect_form_and_meter(
                 return "libre", "Forme libre (2 vers)", meter_label, dominant
             return "distiques", "Suite de distiques", meter_label, dominant
 
-        names = _STANZA_SINGLE_NAMES.get(size)
+        names = STANZA_SINGLE_NAMES.get(size)
         if names is not None:
             label = names[0] if len(stanza_structure) == 1 else names[1]
             return "libre", label, meter_label, dominant
@@ -259,24 +135,15 @@ def detect_form_and_meter(
     return "libre", "Forme libre", meter_label, dominant
 
 
-def _plural_verse(count: int) -> str:
-    return "vers" if count == 1 else "vers"
-
-
 def _plural_stanza(count: int) -> str:
     return "strophe" if count == 1 else "strophes"
 
 
-def _check_structure(
-    poem: Poem,
-    spec: FormSpec,
-) -> list[FormIssue]:
-    """Vérifie le nombre de strophes et le nombre de vers par strophe."""
+def _check_structure(poem: Poem, spec: FormSpec) -> list[FormIssue]:
     issues: list[FormIssue] = []
     actual = [len(s.verses) for s in poem.stanzas]
 
     if spec.expected_stanzas is not None:
-        # Choisit la structure attendue la plus proche (utile pour le tanka 5 vs 3+2).
         expected = min(
             spec.expected_stanzas,
             key=lambda pat: (
@@ -330,7 +197,7 @@ def _check_structure(
                         category=IssueCategory.STRUCTURE,
                         severity=IssueSeverity.ERROR,
                         message=(
-                            f"Strophe {stanza.index} : {diff} {_plural_verse(diff)} "
+                            f"Strophe {stanza.index} : {diff} vers "
                             f"en trop ({act_len} au lieu de {exp_len})."
                         ),
                         stanza_index=stanza.index,
@@ -346,7 +213,7 @@ def _check_structure(
                         category=IssueCategory.STRUCTURE,
                         severity=IssueSeverity.ERROR,
                         message=(
-                            f"Strophe {stanza.index} : {diff} {_plural_verse(diff)} "
+                            f"Strophe {stanza.index} : {diff} vers "
                             f"manquant(s) ({act_len} au lieu de {exp_len})."
                         ),
                         stanza_index=stanza.index,
@@ -369,7 +236,7 @@ def _check_structure(
                         category=IssueCategory.STRUCTURE,
                         severity=IssueSeverity.ERROR,
                         message=(
-                            f"Strophe {stanza.index} : {diff} {_plural_verse(diff)} "
+                            f"Strophe {stanza.index} : {diff} vers "
                             f"en trop ({act_len} au lieu de {exp_len})."
                         ),
                         stanza_index=stanza.index,
@@ -385,7 +252,7 @@ def _check_structure(
                         category=IssueCategory.STRUCTURE,
                         severity=IssueSeverity.ERROR,
                         message=(
-                            f"Strophe {stanza.index} : {diff} {_plural_verse(diff)} "
+                            f"Strophe {stanza.index} : {diff} vers "
                             f"manquant(s) ({act_len} au lieu de {exp_len})."
                         ),
                         stanza_index=stanza.index,
@@ -404,7 +271,6 @@ def _check_meter(
     target_meter: str | int,
     dominant_syllables: int | None,
 ) -> tuple[list[FormIssue], dict[int, int]]:
-    """Vérifie le nombre de syllabes de chaque vers selon la forme/mètre."""
     issues: list[FormIssue] = []
     expected_by_line: dict[int, int] = {}
 
@@ -461,14 +327,13 @@ def _check_rhymes(
     rhymes: RhymeAnalysis,
     spec: FormSpec,
 ) -> list[FormIssue]:
-    """Vérifie le schéma de rimes propre à la forme choisie."""
     issues: list[FormIssue] = []
     if spec.form_id in ("libre", "haiku", "tanka"):
         return issues
 
     vr_by_verse = {vr.verse_index: vr for vr in rhymes.verse_rhymes}
 
-    if spec.form_id == "sonnet_libre":
+    if spec.form_id in ("sonnet", "sonnet_libre"):
         for stanza in poem.stanzas:
             for verse in stanza.verses:
                 vr = vr_by_verse.get(verse.index)
@@ -486,26 +351,8 @@ def _check_rhymes(
                             line_number=verse.line_number,
                         )
                     )
-        return issues
-
-    if spec.form_id == "sonnet":
-        for stanza in poem.stanzas:
-            for verse in stanza.verses:
-                vr = vr_by_verse.get(verse.index)
-                if vr is not None and vr.label == "-":
-                    issues.append(
-                        FormIssue(
-                            category=IssueCategory.RHYME,
-                            severity=IssueSeverity.ERROR,
-                            message=(
-                                f"Vers {verse.index} (strophe {stanza.index}) : "
-                                "rime orpheline."
-                            ),
-                            stanza_index=stanza.index,
-                            verse_index=verse.index,
-                            line_number=verse.line_number,
-                        )
-                    )
+        if spec.form_id == "sonnet_libre":
+            return issues
 
         schemes = rhymes.stanza_schemes
         if len(poem.stanzas) >= 1 and len(poem.stanzas[0].verses) == 4:
@@ -605,9 +452,7 @@ def _check_rhymes(
 
     if spec.form_id == "quatrains":
         for stanza, scheme in zip(poem.stanzas, rhymes.stanza_schemes):
-            if len(stanza.verses) != 4:
-                continue
-            if "?" in scheme:
+            if len(stanza.verses) != 4 or "?" in scheme:
                 continue
             if detect_stanza_pattern(scheme) == StanzaRhymePattern.OTHER:
                 issues.append(
@@ -626,9 +471,7 @@ def _check_rhymes(
 
     if spec.form_id == "distiques":
         for stanza, scheme in zip(poem.stanzas, rhymes.stanza_schemes):
-            if len(stanza.verses) != 2:
-                continue
-            if "?" in scheme:
+            if len(stanza.verses) != 2 or "?" in scheme:
                 continue
             if scheme[0] != scheme[1] or scheme[0] in ("-", "?"):
                 issues.append(
@@ -652,7 +495,6 @@ def _check_gender_alternation(
     rhymes: RhymeAnalysis,
     spec: FormSpec,
 ) -> list[FormIssue]:
-    """Signale (en conseil facultatif) les ruptures d'alternance F/M."""
     if not spec.check_gender_alternation:
         return []
 

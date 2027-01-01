@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from web_app import app
+from metrum.web.app import app
 
 client = TestClient(app)
 

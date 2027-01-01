@@ -1,10 +1,16 @@
 import re
+from functools import lru_cache
 
 from pylexique import Lexique383
 
-from models import GrammaticalCategory, Poem, Prononciation, Token
+from metrum.core.models import GrammaticalCategory, Poem, Prononciation, Token
 
-LEXIQUE = Lexique383()
+
+@lru_cache(maxsize=1)
+def get_lexique() -> Lexique383:
+    """Charge paresseusement le dictionnaire ``Lexique383``."""
+    return Lexique383()
+
 
 LEXIQUE_TO_UPOS: dict[str, set[GrammaticalCategory]] = {
     "ADJ": {GrammaticalCategory.ADJ},
@@ -64,13 +70,14 @@ LEXIQUE_TO_IPA: dict[str, str] = {
 def lexique_to_ipa(phon: str) -> str:
     return "".join(LEXIQUE_TO_IPA.get(ch, ch) for ch in phon)
 
+
 LEXIQUE_VOWELS = frozenset("aeEiouOy29@§51°")
 LEXIQUE_SEMIVOWELS = frozenset("jw8")
 _FINITE_NUMBER_RE = re.compile(r":[123]([sp])$")
 
 
 def _lookup_items(word: str) -> list:
-    raw = LEXIQUE.lexique.get(word)
+    raw = get_lexique().lexique.get(word)
     if raw is None:
         return []
     return raw if isinstance(raw, list) else [raw]

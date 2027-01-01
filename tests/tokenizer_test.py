@@ -1,7 +1,6 @@
-from parser import PoemParser
-
-from models import GrammaticalCategory, Poem
-from tokenizer import tokenize, tokenize_poem
+from metrum.core.models import GrammaticalCategory, Poem
+from metrum.core.parser import PoemParser
+from metrum.core.tokenizer import tokenize, tokenize_poem
 
 
 def test_tokenize_words():

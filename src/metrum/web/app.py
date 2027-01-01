@@ -1,5 +1,3 @@
-from functools import lru_cache
-from parser import PoemParser
 from pathlib import Path
 from typing import Literal
 
@@ -8,27 +6,14 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from figures_analyzer import analyze_figures
-from form_analyzer import analyze_form
-from lexical_analyzer import analyze
-from models import (
-    GrammaticalCategory,
-    IssueSeverity,
-    LexicalAnalysis,
-    Poem,
-    RhymeGender,
-    SyllableMode,
-    Token,
-    Verse,
-)
-from phonetic_engine import enrich_poem_phonetics, lexique_to_ipa
-from prosody import count_verse_syllables
-from rhyme_analyzer import analyze_rhymes, extract_rhyme_sound
-from synonym_engine import find_synonyms
-from tokenizer import tokenize_poem
+from metrum.analysis.form import IssueSeverity
+from metrum.analysis.rhymes import RhymeGender, extract_rhyme_sound
+from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
+from metrum.core.phonetics import lexique_to_ipa
+from metrum.pipeline import analyze_poem, enrich_poem
+from metrum.rewriting import find_synonyms
 
-BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "web" / "static"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="metrum")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -115,21 +100,6 @@ def _find_token_at_offset(
     return boundary_match
 
 
-@lru_cache(maxsize=32)
-def _analyze_enriched_poem(source_text: str) -> tuple[Poem, LexicalAnalysis]:
-    poem = PoemParser.parse(source_text)
-    tokenize_poem(poem)
-    enrich_poem_phonetics(poem)
-    all_tokens = [
-        token
-        for stanza in poem.stanzas
-        for verse in stanza.verses
-        for token in verse.tokens
-    ]
-    lexical = analyze(all_tokens)
-    return poem, lexical
-
-
 def _format_token_ipa(token: Token) -> str:
     if not token.prononciations:
         return f"[{token.token}?]"
@@ -163,18 +133,26 @@ def health() -> dict[str, str]:
 
 @app.post("/api/analyze")
 def analyze_endpoint(payload: AnalyzeRequest) -> dict:
-    poem, lexical = _analyze_enriched_poem(payload.text)
-    syll_mode = SyllableMode(payload.syllable_mode)
-    rhymes = analyze_rhymes(poem, tolerant=payload.tolerant_rhymes)
+    analysis = analyze_poem(
+        payload.text,
+        syllable_mode=SyllableMode(payload.syllable_mode),
+        tolerant_rhymes=payload.tolerant_rhymes,
+        target_form=payload.target_form,
+        target_meter=payload.target_meter,
+    )
+    rhymes = analysis.rhymes
+    form_analysis = analysis.form
+    figures_analysis = analysis.figures
+    lexical = analysis.lexical
     rhyme_by_verse = {vr.verse_index: vr for vr in rhymes.verse_rhymes}
 
     stanzas_out = []
-    verse_syllables_list = []
-    for stanza in poem.stanzas:
+    syll_idx = 0
+    for stanza in analysis.poem.stanzas:
         verses_out = []
         for verse in stanza.verses:
-            syll_info = count_verse_syllables(verse, mode=syll_mode)
-            verse_syllables_list.append(syll_info)
+            syll_info = analysis.verse_syllables[syll_idx]
+            syll_idx += 1
             vr = rhyme_by_verse.get(verse.index)
             non_punct = [
                 tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT
@@ -220,14 +198,6 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
         for group in rhymes.groups
     ]
 
-    form_analysis = analyze_form(
-        poem,
-        rhymes,
-        verse_syllables_list,
-        target_form=payload.target_form,
-        target_meter=payload.target_meter,
-    )
-    figures_analysis = analyze_figures(poem, tolerant=payload.tolerant_rhymes)
     error_count = sum(
         1 for issue in form_analysis.issues if issue.severity == IssueSeverity.ERROR
     )
@@ -315,7 +285,7 @@ def synonyms_endpoint(payload: SynonymsRequest) -> dict:
     if payload.line_number < 1 or payload.line_number > len(raw_lines):
         return {"found": False, "candidates": []}
 
-    poem, _ = _analyze_enriched_poem(payload.text)
+    poem, _ = enrich_poem(payload.text)
     verse = next(
         (
             v

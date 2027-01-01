@@ -1,9 +1,8 @@
-from parser import PoemParser
-
-from figures_analyzer import analyze_figures, load_antonyms
-from models import FigureCategory, Poem
-from phonetic_engine import enrich_poem_phonetics
-from tokenizer import tokenize_poem
+from metrum.analysis.figures import FigureCategory, analyze_figures, load_antonyms
+from metrum.core.models import Poem
+from metrum.core.parser import PoemParser
+from metrum.core.phonetics import enrich_poem_phonetics
+from metrum.core.tokenizer import tokenize_poem
 
 
 def _analyze_text(text: str, *, tolerant: bool = True):
