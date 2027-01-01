@@ -40,6 +40,7 @@ flowchart LR
   - `8` → `ɥ`, `§` → `ɔ̃`, `@` → `ɑ̃`, `5` → `ɛ̃`, `1` → `œ̃`
   - `E` → `ɛ`, `O` → `ɔ`, `2` → `ø`, `9` → `œ`, `°` → `ə`
   - `R` → `ʁ`, `S` → `ʃ`, `Z` → `ʒ`, `N` → `ɲ`, `G` → `ŋ`
+- **Fallback graphème → phonème (`g2p.py`)** : lorsqu'un mot (nom propre, archaïsme, néologisme ou mot composé) est absent de `Lexique383`, `estimate_prononciation()` applique un jeu de règles françaises ordonnées produisant directement la notation interne `Lexique383` et une syllabation phonétique. Les prononciations obtenues sont marquées `is_estimated=True` (affichées avec un préfixe `~` dans le calque API et une bordure en pointillés sur la pastille syllabique) afin de rester clairement distinguées des entrées de dictionnaire. Les chaînes sans voyelle orthographique ou non alphabétiques (`12345`, `###`, `zzzqxx`) restent non résolues.
 
 ## 4. Prosodie et comptage syllabique (`prosody.py`)
 

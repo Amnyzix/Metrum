@@ -149,9 +149,9 @@ def test_orphans_and_unknown_word():
         "Et s'effacent les pleurs."
     )
     analysis = analyze_rhymes(_build_enriched_poem(text))
-    assert analysis.scheme == "-A-AB-B-C-C?C"
+    assert analysis.scheme == "-A-AB-B-CDCDC"
     assert analysis.stanza_patterns == [StanzaRhymePattern.OTHER]
-    assert [g.sound for g in analysis.groups] == ["Ol", "aZ", "9R"]
+    assert [g.sound for g in analysis.groups] == ["Ol", "aZ", "9R", "§f"]
     assert analysis.groups[2].genders == {
         RhymeGender.FEMININE,
         RhymeGender.MASCULINE,

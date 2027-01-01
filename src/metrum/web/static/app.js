@@ -575,6 +575,12 @@
       } else if (isMeterMismatch) {
         syllClass = "syll-pill is-meter-mismatch";
         syllTitle = `${verse.nb_syll} syllabes (${expectedSyll} attendues)`;
+        if (verse.nb_estimated > 0) {
+          syllTitle += ` (dont ${verse.nb_estimated} mot(s) estimé(s))`;
+        }
+      } else if (verse.nb_estimated > 0) {
+        syllClass = "syll-pill is-estimated";
+        syllTitle = `${verse.nb_syll} syllabes (dont ${verse.nb_estimated} mot(s) estimé(s))`;
       }
 
       marginHtml.push(

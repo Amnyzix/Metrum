@@ -3,6 +3,7 @@ from functools import lru_cache
 
 from pylexique import Lexique383
 
+from metrum.core.g2p import estimate_prononciation
 from metrum.core.models import GrammaticalCategory, Poem, Prononciation, Token
 
 
@@ -174,7 +175,13 @@ def _drop_final_schwa(pron: Prononciation, surface: str) -> Prononciation:
             parts[-1] = last
         syll = "-".join(parts)
 
-    return Prononciation(ortho=surface, phon=phon, syll=syll, nb_syll=nb_syll)
+    return Prononciation(
+        ortho=surface,
+        phon=phon,
+        syll=syll,
+        nb_syll=nb_syll,
+        is_estimated=pron.is_estimated,
+    )
 
 
 def _resolve_elision(normalized_word: str, token: Token) -> list[Prononciation]:
@@ -182,17 +189,59 @@ def _resolve_elision(normalized_word: str, token: Token) -> list[Prononciation]:
     if clitic is not None:
         return [clitic]
 
-    if not token.lemma:
+    if token.lemma:
+        lemma_word = token.lemma.lower().replace("’", "'")
+        items = _lookup_items(lemma_word)
+        if items:
+            items = _narrow(items, lambda it: _matches_upos(it, token.pos))
+            return [
+                _drop_final_schwa(p, normalized_word)
+                for p in _unique_prononciations(items)
+            ]
+
+    base = normalized_word[:-1]
+    if base:
+        est = estimate_prononciation(base, pos=token.pos)
+        if est is not None:
+            return [_drop_final_schwa(est, normalized_word)]
+
+    return []
+
+
+def _resolve_hyphenated_compound(
+    normalized_word: str,
+    token: Token,
+) -> list[Prononciation]:
+    parts = [part for part in normalized_word.split("-") if part]
+    if not parts:
         return []
 
-    lemma_word = token.lemma.lower().replace("’", "'")
-    items = _lookup_items(lemma_word)
-    if not items:
+    phons: list[str] = []
+    sylls: list[str] = []
+    total_syll = 0
+    for part in parts:
+        items = _lookup_items(part)
+        if items:
+            pron = _unique_prononciations(items)[0]
+        else:
+            pron = estimate_prononciation(part, pos=token.pos)
+            if pron is None:
+                return []
+        phons.append(pron.phon)
+        sylls.append(pron.syll)
+        total_syll += pron.nb_syll
+
+    if total_syll == 0:
         return []
 
-    items = _narrow(items, lambda it: _matches_upos(it, token.pos))
     return [
-        _drop_final_schwa(p, normalized_word) for p in _unique_prononciations(items)
+        Prononciation(
+            ortho=normalized_word,
+            phon="".join(phons),
+            syll="-".join(sylls),
+            nb_syll=total_syll,
+            is_estimated=True,
+        )
     ]
 
 
@@ -262,7 +311,10 @@ def get_prononciations(token: Token) -> list[Prononciation]:
             return _resolve_elision(word, token)
         if word.startswith("-"):
             return _resolve_hyphenated_clitic(word, token)
-        return []
+        if "-" in word:
+            return _resolve_hyphenated_compound(word, token)
+        est = estimate_prononciation(word, pos=token.pos)
+        return [est] if est is not None else []
 
     return _select_prononciations(items, token)
 

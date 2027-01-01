@@ -153,10 +153,17 @@ def test_elisions_do_not_crash(
     assert result[0].nb_syll == expected_nb_syll
 
 
-def test_unknown_word_returns_empty():
+def test_unknown_word_estimated_and_non_alpha_empty():
     unknown = _tok("Zorglub", GrammaticalCategory.PROPN, "Zorglub")
-    assert get_prononciations(unknown) == []
-    assert get_best_prononciation(unknown) is None
+    prons = get_prononciations(unknown)
+    assert len(prons) == 1
+    assert prons[0].is_estimated is True
+    assert prons[0].nb_syll == 2
+
+    for non_word in ("12345", "###"):
+        tok = _tok(non_word, GrammaticalCategory.X, non_word)
+        assert get_prononciations(tok) == []
+        assert get_best_prononciation(tok) is None
 
 
 def test_get_best_prononciation():

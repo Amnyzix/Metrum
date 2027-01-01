@@ -462,6 +462,10 @@ html, body {
   border: 1px solid var(--rhyme-unknown-bd);
 }
 
+.syll-pill.is-estimated {
+  border: 1px dashed var(--divider);
+}
+
 .syll-pill.is-meter-mismatch {
   background: #F8EEEC;
   color: #9B4A3C;

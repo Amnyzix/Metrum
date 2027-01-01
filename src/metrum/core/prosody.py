@@ -105,6 +105,7 @@ def count_verse_syllables(
     words = [tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT]
     total = 0
     nb_unknown = 0
+    nb_estimated = 0
     token_syllables: list[int | None] = []
 
     for i, tok in enumerate(words):
@@ -113,6 +114,9 @@ def count_verse_syllables(
             nb_unknown += 1
             token_syllables.append(None)
             continue
+
+        if best.is_estimated:
+            nb_estimated += 1
 
         syll = best.nb_syll
         if (
@@ -134,4 +138,5 @@ def count_verse_syllables(
         nb_unknown=nb_unknown,
         mode=mode,
         token_syllables=token_syllables,
+        nb_estimated=nb_estimated,
     )

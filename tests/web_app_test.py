@@ -392,3 +392,21 @@ def test_definitions_endpoint(monkeypatch):
     assert data["sections"] == [
         {"pos": "Verbe", "pos_key": "verbe", "definitions": ["Mettre à l'abri."]}
     ]
+
+
+def test_analyze_estimates_out_of_lexicon_words():
+    poem = (
+        "Où l'amour triomphe\n"
+        "Où fleurissent les étoiles du romphes"
+    )
+    res = client.post("/api/analyze", json={"text": poem, "syllable_mode": "metric"})
+    assert res.status_code == 200
+    data = res.json()
+    verses = data["stanzas"][0]["verses"]
+    assert verses[0]["nb_unknown"] == 0
+    assert verses[1]["nb_unknown"] == 0
+    assert verses[1]["nb_estimated"] >= 1
+    assert verses[1]["has_estimated"] is True
+    assert "~" in verses[1]["ipa"]
+    assert "[romphes?]" not in verses[1]["ipa"]
+    assert data["rhymes"]["scheme"] == "AA"

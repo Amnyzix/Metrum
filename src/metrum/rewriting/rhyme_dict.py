@@ -27,6 +27,7 @@ from metrum.analysis.rhymes import (
     extract_rhyme_sound,
     normalize_rhyme_sound,
 )
+from metrum.core.g2p import estimate_prononciation
 from metrum.core.phonetics import (
     LEXIQUE_SEMIVOWELS,
     LEXIQUE_VOWELS,
@@ -349,6 +350,12 @@ def _resolve_query(
     suffix_phon = _resolve_suffix_phon(lowered)
     if suffix_phon:
         return "suffix", suffix_phon, None, None, None
+
+    if not lowered.startswith("-"):
+        est = estimate_prononciation(lowered)
+        if est is not None and extract_rhyme_sound(est.phon):
+            gender = _word_rhyme_gender(cleaned, est.phon, "")
+            return "word", est.phon, gender, lowered, lowered
 
     fallback_ipa = ipa_to_lexique(cleaned.lstrip("-"))
     if fallback_ipa:

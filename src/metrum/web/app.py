@@ -134,7 +134,9 @@ def _format_token_ipa(token: Token) -> str:
     if not token.prononciations:
         return f"[{token.token}?]"
     if len(token.prononciations) == 1:
-        return lexique_to_ipa(token.prononciations[0].phon)
+        pron = token.prononciations[0]
+        ipa = lexique_to_ipa(pron.phon)
+        return f"~{ipa}" if pron.is_estimated else ipa
     return "/".join(lexique_to_ipa(pron.phon) for pron in token.prononciations)
 
 
@@ -196,6 +198,7 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                     "text": verse.text,
                     "nb_syll": syll_info.nb_syll,
                     "nb_unknown": syll_info.nb_unknown,
+                    "nb_estimated": syll_info.nb_estimated,
                     "rhyme_label": vr.label if vr is not None else "?",
                     "rhyme_gender": (
                         vr.gender.value
@@ -210,6 +213,7 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                     "ipa": ipa,
                     "has_ambiguous": has_ambiguous,
                     "has_unknown": syll_info.nb_unknown > 0,
+                    "has_estimated": syll_info.nb_estimated > 0,
                 }
             )
         stanzas_out.append({"index": stanza.index, "verses": verses_out})

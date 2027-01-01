@@ -28,6 +28,7 @@ class Prononciation:
     phon: str
     syll: str
     nb_syll: int
+    is_estimated: bool = False
 
 
 @dataclass
@@ -80,3 +81,4 @@ class VerseSyllables:
     nb_unknown: int
     mode: SyllableMode
     token_syllables: list[int | None] = field(default_factory=list)
+    nb_estimated: int = 0
