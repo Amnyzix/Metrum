@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from metrum.analysis.rhymes import RhymeGender, RhymeQuality
 from metrum.core.models import GrammaticalCategory, SyllableMode
 
 
@@ -48,3 +49,56 @@ class SynonymSearchResult:
     syllable_mode: SyllableMode
     is_verse_end: bool
     candidates: list[SynonymCandidate]
+
+
+@dataclass
+class RhymeCandidate:
+    word: str
+    lemma: str
+    pos: str
+    phon: str
+    ipa: str
+    syllables: int
+    gender: RhymeGender
+    quality: RhymeQuality
+    common_phonemes: int
+    freq: float
+
+
+@dataclass
+class RhymeSearchResult:
+    found: bool
+    query: str
+    mode: str
+    resolved_phon: str | None = None
+    resolved_ipa: str | None = None
+    rhyme_sound_ipa: str | None = None
+    query_gender: RhymeGender | None = None
+    counts_by_quality: dict[str, int] | None = None
+    total_matching: int = 0
+    filtered_total: int = 0
+    has_more: bool = False
+    candidates: list[RhymeCandidate] | None = None
+
+
+@dataclass
+class WordSynonymCandidate:
+    word: str
+    lemma: str
+    pos: str
+    ipa: str
+    syllables: int
+    freq: float
+    score: float
+    keeps_rhyme: bool = False
+
+
+@dataclass
+class WordSynonymSearchResult:
+    found: bool
+    query: str
+    resolved_word: str | None = None
+    query_rhyme_ipa: str | None = None
+    has_same_rhyme: bool = False
+    total_matching: int = 0
+    candidates: list[WordSynonymCandidate] | None = None

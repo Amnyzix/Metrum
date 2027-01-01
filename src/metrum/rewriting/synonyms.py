@@ -7,12 +7,37 @@ from pathlib import Path
 
 from metrum.analysis.rhymes import extract_rhyme_sound, normalize_rhyme_sound
 from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
-from metrum.core.phonetics import lexique_to_ipa
+from metrum.core.phonetics import (
+    _item_freq,
+    _matches_upos,
+    _to_prononciation,
+    get_lexique,
+    lexique_to_ipa,
+)
 from metrum.core.prosody import count_verse_syllables
 from metrum.paths import DEFAULT_THESAURUS_PATH
 from metrum.rewriting.inflection import get_lexique_lemma_index, inflect_candidate
-from metrum.rewriting.models import RawSynonym, SynonymCandidate, SynonymSearchResult
+from metrum.rewriting.models import (
+    RawSynonym,
+    SynonymCandidate,
+    SynonymSearchResult,
+    WordSynonymCandidate,
+    WordSynonymSearchResult,
+)
 from metrum.rewriting.thesaurus import extract_raw_synonyms, load_thesaurus
+
+
+def _cgram_to_fr_pos(cgram: str) -> str:
+    base = cgram.split(":")[0]
+    if base == "NOM":
+        return "nom"
+    if base == "ADJ":
+        return "adjectif"
+    if base in ("VER", "AUX"):
+        return "verbe"
+    if base == "ADV":
+        return "adverbe"
+    return "autre"
 
 
 def locate_target(verse: Verse, token_index: int) -> tuple[int, Token, bool]:
@@ -246,4 +271,179 @@ def find_synonyms(
         syllable_mode=syllable_mode,
         is_verse_end=is_verse_end,
         candidates=ranked,
+    )
+
+
+def find_synonyms_for_word(
+    query: str,
+    *,
+    syllables: int | None = None,
+    syllables_min: int | None = None,
+    pos: str = "all",
+    require_same_rhyme: bool = False,
+    tolerant_rhymes: bool = True,
+    limit: int = 50,
+    thesaurus_path: Path = DEFAULT_THESAURUS_PATH,
+) -> WordSynonymSearchResult:
+    """Recherche libre de synonymes à partir d'un mot ou d'une forme fléchie."""
+    cleaned = query.strip()
+    lowered = cleaned.lower()
+    if not lowered:
+        return WordSynonymSearchResult(
+            found=False,
+            query=cleaned,
+            total_matching=0,
+            candidates=[],
+        )
+
+    thesaurus = load_thesaurus(thesaurus_path)
+    lex = get_lexique().lexique
+
+    lookup_keys: list[str] = [lowered]
+    raw_lex = lex.get(lowered)
+    if raw_lex is not None:
+        seed_items = raw_lex if isinstance(raw_lex, list) else [raw_lex]
+        for item in sorted(seed_items, key=_item_freq, reverse=True):
+            lem = item.lemme.lower()
+            if lem and lem not in lookup_keys:
+                lookup_keys.append(lem)
+
+    senses = []
+    resolved_word: str | None = None
+    for key in lookup_keys:
+        found_senses = thesaurus.get(key)
+        if found_senses:
+            if resolved_word is None:
+                resolved_word = key
+            senses.extend(found_senses)
+
+    if not senses:
+        return WordSynonymSearchResult(
+            found=False,
+            query=cleaned,
+            total_matching=0,
+            candidates=[],
+        )
+
+    query_rhyme_sound: str | None = None
+    rhyme_lookup_keys = [lowered]
+    if resolved_word and resolved_word not in rhyme_lookup_keys:
+        rhyme_lookup_keys.append(resolved_word)
+    for r_key in rhyme_lookup_keys:
+        r_entry = lex.get(r_key)
+        if r_entry is None:
+            continue
+        r_items = r_entry if isinstance(r_entry, list) else [r_entry]
+        for r_item in sorted(r_items, key=_item_freq, reverse=True):
+            if not r_item.phon:
+                continue
+            cand_sound = extract_rhyme_sound(r_item.phon)
+            if cand_sound is not None:
+                query_rhyme_sound = cand_sound
+                break
+        if query_rhyme_sound is not None:
+            break
+
+    query_rhyme_ipa = (
+        lexique_to_ipa(query_rhyme_sound) if query_rhyme_sound is not None else None
+    )
+    query_rhyme_key = (
+        normalize_rhyme_sound(query_rhyme_sound, tolerant=tolerant_rhymes)
+        if query_rhyme_sound is not None
+        else None
+    )
+
+    excluded = set(lookup_keys)
+    raw_map: dict[str, tuple[str, int, int, set[GrammaticalCategory]]] = {}
+    for sense in senses:
+        seen_in_sense: set[str] = set()
+        for rank, syn in enumerate(sense.synonyms):
+            if not syn or " " in syn:
+                continue
+            key = syn.lower()
+            if key in excluded or key in seen_in_sense:
+                continue
+            seen_in_sense.add(key)
+            existing = raw_map.get(key)
+            if existing is None:
+                raw_map[key] = (syn, rank, 1, set(sense.categories))
+            else:
+                _, best_rank, hits, cats = existing
+                cats.update(sense.categories)
+                raw_map[key] = (syn, min(best_rank, rank), hits + 1, cats)
+
+    best_by_word: dict[str, WordSynonymCandidate] = {}
+    for key, (syn_word, best_rank, hits, sense_cats) in raw_map.items():
+        entry = lex.get(key)
+        if entry is None:
+            continue
+        items = entry if isinstance(entry, list) else [entry]
+
+        if sense_cats:
+            matching_items = [
+                it for it in items if any(_matches_upos(it, cat) for cat in sense_cats)
+            ]
+            if matching_items:
+                items = matching_items
+
+        for item in items:
+            if not item.phon:
+                continue
+            pos_label = _cgram_to_fr_pos(item.cgram)
+            if pos != "all" and pos_label != pos:
+                continue
+            pron = _to_prononciation(item)
+            if syllables is not None and pron.nb_syll != syllables:
+                continue
+            if syllables_min is not None and pron.nb_syll < syllables_min:
+                continue
+
+            keeps_rhyme = False
+            if query_rhyme_key is not None:
+                cand_sound = extract_rhyme_sound(pron.phon)
+                cand_key = (
+                    normalize_rhyme_sound(cand_sound, tolerant=tolerant_rhymes)
+                    if cand_sound is not None
+                    else None
+                )
+                keeps_rhyme = cand_key == query_rhyme_key
+
+            freq = _item_freq(item)
+            rank_score = 2.0 / (1.0 + 0.15 * best_rank)
+            sense_score = 0.5 * (hits - 1)
+            freq_score = 0.6 * math.log1p(max(0.0, freq))
+            rhyme_score = 1.5 if keeps_rhyme else 0.0
+            score = round(rank_score + sense_score + freq_score + rhyme_score, 4)
+
+            cand = WordSynonymCandidate(
+                word=item.ortho or syn_word,
+                lemma=item.lemme.lower(),
+                pos=pos_label,
+                ipa=lexique_to_ipa(pron.phon),
+                syllables=pron.nb_syll,
+                freq=freq,
+                score=score,
+                keeps_rhyme=keeps_rhyme,
+            )
+            dedup_key = cand.word.lower()
+            prev = best_by_word.get(dedup_key)
+            if prev is None or (cand.score, cand.freq) > (prev.score, prev.freq):
+                best_by_word[dedup_key] = cand
+
+    has_same_rhyme = any(c.keeps_rhyme for c in best_by_word.values())
+    ranked = sorted(
+        best_by_word.values(),
+        key=lambda c: (-c.score, -c.freq, c.word.lower()),
+    )
+    if require_same_rhyme:
+        ranked = [c for c in ranked if c.keeps_rhyme]
+
+    return WordSynonymSearchResult(
+        found=True,
+        query=cleaned,
+        resolved_word=resolved_word,
+        query_rhyme_ipa=query_rhyme_ipa,
+        has_same_rhyme=has_same_rhyme,
+        total_matching=len(ranked),
+        candidates=ranked[: max(0, limit)],
     )

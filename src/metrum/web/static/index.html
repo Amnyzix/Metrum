@@ -74,6 +74,26 @@
           API sous les vers
         </button>
 
+        <button
+          type="button"
+          class="pill"
+          id="open-synonyms-btn"
+          aria-pressed="false"
+          title="Ouvrir la recherche de synonymes"
+        >
+          Synonymes
+        </button>
+
+        <button
+          type="button"
+          class="pill"
+          id="open-rhyme-dict-btn"
+          aria-pressed="false"
+          title="Ouvrir le dictionnaire de rimes"
+        >
+          Rimes
+        </button>
+
         <button type="button" class="pill pill-ghost" id="clear-btn">Effacer</button>
       </div>
     </div>
@@ -266,17 +286,18 @@
         </section>
       </div>
 
-      <!-- Panneau contextuel de réécriture (remplace temporairement les onglets) -->
-      <section class="verso-card hidden" id="synonyms-panel" aria-label="Synonymes contextuels">
+      <!-- Panneau de synonymes (recherche libre ou remplacement contextuel) -->
+      <section class="verso-card hidden" id="synonyms-panel" aria-label="Synonymes">
         <div class="syn-topbar">
           <button type="button" class="back-link-btn" id="synonyms-back-btn">← Analyse</button>
           <span class="neutral-badge" id="syn-verse-badge">—</span>
         </div>
-        <div class="syn-heading">
+
+        <div id="syn-context-header" class="syn-heading">
           <h2 class="syn-title" id="syn-title">Synonymes</h2>
           <p class="syn-subtitle" id="syn-subtitle"></p>
         </div>
-        <div class="syn-filters">
+        <div id="syn-context-filters" class="syn-filters">
           <div class="syn-filter-group">
             <span class="syn-filter-label">Syllabes du vers</span>
             <div class="syn-pill-row" id="syn-syll-filters"></div>
@@ -290,8 +311,106 @@
             Conserver la rime
           </button>
         </div>
+
+        <form class="rdict-search-form hidden" id="syn-search-form">
+          <input
+            type="text"
+            id="syn-search-input"
+            class="rdict-input"
+            placeholder="Mot à explorer (ex. sombre, lumière)…"
+            autocomplete="off"
+          />
+          <button type="submit" class="rdict-submit-btn">Chercher</button>
+        </form>
+        <p class="syn-subtitle hidden" id="syn-free-subtitle">
+          Tapez un mot pour explorer ses synonymes.
+        </p>
+        <div class="rdict-filters hidden" id="syn-free-filters">
+          <div class="rdict-secondary-filters">
+            <div class="syn-filter-group">
+              <span class="syn-filter-label">Syllabes</span>
+              <div class="syn-pill-row" id="syn-free-syllables"></div>
+            </div>
+            <label class="form-field">
+              <span class="form-field-label">Nature</span>
+              <select id="syn-free-pos" class="verso-select">
+                <option value="all">Toutes</option>
+                <option value="nom">Nom</option>
+                <option value="adjectif">Adjectif</option>
+                <option value="verbe">Verbe</option>
+                <option value="adverbe">Adverbe</option>
+              </select>
+            </label>
+          </div>
+          <button
+            type="button"
+            class="pill syn-rhyme-pill hidden"
+            id="syn-free-rhyme-filter"
+            aria-pressed="false"
+          >
+            Conserver la rime
+          </button>
+        </div>
+
         <div class="syn-results" id="syn-results"></div>
         <p class="card-hint hidden" id="syn-empty"></p>
+      </section>
+
+      <!-- Dictionnaire de rimes (outil de réécriture indépendant des onglets d'analyse) -->
+      <section class="verso-card hidden" id="rhyme-dict-panel" aria-label="Dictionnaire de rimes">
+        <div class="syn-topbar">
+          <button type="button" class="back-link-btn" id="rhyme-dict-back-btn">← Analyse</button>
+          <span class="neutral-badge" id="rhyme-dict-sound-badge">—</span>
+        </div>
+        <form class="rdict-search-form" id="rhyme-dict-form">
+          <input
+            type="text"
+            id="rhyme-dict-input"
+            class="rdict-input"
+            placeholder="Mot, syllabe (-oir, -tion) ou API ([uʁ])…"
+            autocomplete="off"
+          />
+          <button type="submit" class="rdict-submit-btn">Chercher</button>
+        </form>
+        <p class="syn-subtitle" id="rhyme-dict-subtitle">
+          Tapez un mot, un suffixe (-oir, -tion) ou une transcription API.
+        </p>
+
+        <div class="rdict-filters">
+          <div class="syn-filter-group">
+            <span class="syn-filter-label">Qualité</span>
+            <div class="syn-pill-row" id="rhyme-dict-quality"></div>
+          </div>
+          <div class="rdict-secondary-filters">
+            <div class="syn-filter-group">
+              <span class="syn-filter-label">Syllabes</span>
+              <div class="syn-pill-row" id="rhyme-dict-syllables"></div>
+            </div>
+            <div class="rdict-selects-row">
+              <label class="form-field">
+                <span class="form-field-label">Genre</span>
+                <select id="rhyme-dict-gender" class="verso-select">
+                  <option value="all">Tous</option>
+                  <option value="feminine">Féminine</option>
+                  <option value="masculine">Masculine</option>
+                </select>
+              </label>
+              <label class="form-field">
+                <span class="form-field-label">Nature</span>
+                <select id="rhyme-dict-pos" class="verso-select">
+                  <option value="all">Toutes</option>
+                  <option value="nom">Nom</option>
+                  <option value="adjectif">Adjectif</option>
+                  <option value="verbe">Verbe</option>
+                  <option value="adverbe">Adverbe</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="rdict-results" id="rhyme-dict-results"></div>
+        <p class="card-hint hidden" id="rhyme-dict-empty"></p>
       </section>
     </aside>
   </main>
@@ -299,7 +418,10 @@
   <div class="context-menu hidden" id="context-menu" role="menu">
     <div class="context-menu-word" id="context-menu-word"></div>
     <button type="button" class="context-menu-item" id="ctx-synonyms-btn" role="menuitem">
-      Synonymes…
+      Synonymes
+    </button>
+    <button type="button" class="context-menu-item" id="ctx-rhymes-btn" role="menuitem">
+      Rimes
     </button>
   </div>
 

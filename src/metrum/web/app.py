@@ -11,7 +11,7 @@ from metrum.analysis.rhymes import RhymeGender, extract_rhyme_sound
 from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
 from metrum.core.phonetics import lexique_to_ipa
 from metrum.pipeline import analyze_poem, enrich_poem
-from metrum.rewriting import find_synonyms
+from metrum.rewriting import find_rhymes, find_synonyms, find_synonyms_for_word
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -45,6 +45,31 @@ class SynonymsRequest(BaseModel):
     target_verse_syllables: int | None = None
     require_same_rhyme: bool = False
     limit: int = 30
+
+
+class RhymeDictRequest(BaseModel):
+    query: str
+    text: str | None = None
+    line_number: int | None = None
+    char_offset: int | None = None
+    tolerant_rhymes: bool = True
+    quality: Literal["all", "riche", "suffisante", "pauvre"] = "all"
+    gender: Literal["all", "feminine", "masculine"] = "all"
+    syllables: int | None = None
+    syllables_min: int | None = None
+    pos: Literal["all", "nom", "adjectif", "verbe", "adverbe"] = "all"
+    offset: int = 0
+    limit: int = 80
+
+
+class SynonymSearchRequest(BaseModel):
+    query: str
+    syllables: int | None = None
+    syllables_min: int | None = None
+    pos: Literal["all", "nom", "adjectif", "verbe", "adverbe"] = "all"
+    require_same_rhyme: bool = False
+    tolerant_rhymes: bool = True
+    limit: int = 50
 
 
 _POS_FR_LABELS: dict[GrammaticalCategory, str] = {
@@ -369,6 +394,115 @@ def synonyms_endpoint(payload: SynonymsRequest) -> dict:
         "has_same_rhyme": has_same_rhyme,
         "available_verse_syllables": available_syllables,
         "candidates": candidates_out,
+    }
+
+
+@app.post("/api/synonyms/search")
+def synonyms_search_endpoint(payload: SynonymSearchRequest) -> dict:
+    result = find_synonyms_for_word(
+        payload.query,
+        syllables=payload.syllables,
+        syllables_min=payload.syllables_min,
+        pos=payload.pos,
+        require_same_rhyme=payload.require_same_rhyme,
+        tolerant_rhymes=payload.tolerant_rhymes,
+        limit=payload.limit,
+    )
+    return {
+        "found": result.found,
+        "query": result.query,
+        "resolved_word": result.resolved_word,
+        "query_rhyme_ipa": result.query_rhyme_ipa,
+        "has_same_rhyme": result.has_same_rhyme,
+        "total_matching": result.total_matching,
+        "candidates": [
+            {
+                "word": cand.word,
+                "lemma": cand.lemma,
+                "pos": cand.pos,
+                "ipa": cand.ipa,
+                "syllables": cand.syllables,
+                "score": cand.score,
+                "keeps_rhyme": cand.keeps_rhyme,
+            }
+            for cand in (result.candidates or [])
+        ],
+    }
+
+
+@app.post("/api/rhymes/search")
+def rhyme_dict_endpoint(payload: RhymeDictRequest) -> dict:
+    phon_override: str | None = None
+    lemma_override: str | None = None
+
+    if (
+        payload.text
+        and payload.line_number is not None
+        and payload.char_offset is not None
+    ):
+        raw_lines = payload.text.split("\n")
+        if 1 <= payload.line_number <= len(raw_lines):
+            poem, _ = enrich_poem(payload.text)
+            verse = next(
+                (
+                    v
+                    for stanza in poem.stanzas
+                    for v in stanza.verses
+                    if v.line_number == payload.line_number
+                ),
+                None,
+            )
+            if verse is not None:
+                located = _find_token_at_offset(
+                    raw_lines[payload.line_number - 1],
+                    verse,
+                    payload.char_offset,
+                )
+                if located is not None:
+                    tok = located[0]
+                    if tok.best_prononciation is not None:
+                        phon_override = tok.best_prononciation.phon
+                    lemma_override = tok.lemma
+
+    result = find_rhymes(
+        payload.query,
+        phon_override=phon_override,
+        lemma_override=lemma_override,
+        tolerant=payload.tolerant_rhymes,
+        quality=payload.quality,
+        gender=payload.gender,
+        syllables=payload.syllables,
+        syllables_min=payload.syllables_min,
+        pos=payload.pos,
+        offset=payload.offset,
+        limit=payload.limit,
+    )
+    return {
+        "found": result.found,
+        "query": result.query,
+        "mode": result.mode,
+        "resolved_ipa": result.resolved_ipa,
+        "rhyme_sound_ipa": result.rhyme_sound_ipa,
+        "query_gender": (
+            result.query_gender.value if result.query_gender is not None else None
+        ),
+        "counts_by_quality": result.counts_by_quality or {},
+        "total_matching": result.total_matching,
+        "filtered_total": result.filtered_total,
+        "has_more": result.has_more,
+        "candidates": [
+            {
+                "word": cand.word,
+                "lemma": cand.lemma,
+                "pos": cand.pos,
+                "ipa": cand.ipa,
+                "syllables": cand.syllables,
+                "gender": cand.gender.value,
+                "quality": cand.quality.value,
+                "common_phonemes": cand.common_phonemes,
+            }
+            for cand in (result.candidates or [])
+        ],
     }
 
 

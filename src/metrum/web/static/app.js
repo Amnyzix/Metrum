@@ -42,7 +42,36 @@
     hoverFigureLines: [],
     lockedFigureKey: null,
     lockedFigureLines: [],
+    rightPanelMode: "analysis",
     rewriteMode: false,
+    synMode: "context",
+    freeSynState: {
+      query: "",
+      syllables: null,
+      syllablesMin: null,
+      pos: "all",
+      requireSameRhyme: false,
+      debounceTimer: null,
+      abortController: null,
+      data: null,
+    },
+    rhymeDictState: {
+      query: "",
+      quality: "all",
+      syllables: null,
+      syllablesMin: null,
+      gender: "all",
+      pos: "all",
+      context: null,
+      debounceTimer: null,
+      abortController: null,
+      data: null,
+      items: [],
+      offset: 0,
+      hasMore: false,
+      filteredTotal: 0,
+      loadingMore: false,
+    },
     contextTarget: null,
     synonymState: {
       lineNumber: null,
@@ -95,16 +124,41 @@
   const synonymsPanel = document.getElementById("synonyms-panel");
   const synonymsBackBtn = document.getElementById("synonyms-back-btn");
   const synVerseBadge = document.getElementById("syn-verse-badge");
+  const synContextHeader = document.getElementById("syn-context-header");
+  const synContextFilters = document.getElementById("syn-context-filters");
   const synTitle = document.getElementById("syn-title");
   const synSubtitle = document.getElementById("syn-subtitle");
   const synSyllFilters = document.getElementById("syn-syll-filters");
   const synRhymeFilter = document.getElementById("syn-rhyme-filter");
+  const synSearchForm = document.getElementById("syn-search-form");
+  const synSearchInput = document.getElementById("syn-search-input");
+  const synFreeSubtitle = document.getElementById("syn-free-subtitle");
+  const synFreeFilters = document.getElementById("syn-free-filters");
+  const synFreeSyllablesEl = document.getElementById("syn-free-syllables");
+  const synFreePosEl = document.getElementById("syn-free-pos");
+  const synFreeRhymeFilter = document.getElementById("syn-free-rhyme-filter");
   const synResults = document.getElementById("syn-results");
   const synEmpty = document.getElementById("syn-empty");
 
   const contextMenu = document.getElementById("context-menu");
   const contextMenuWord = document.getElementById("context-menu-word");
   const ctxSynonymsBtn = document.getElementById("ctx-synonyms-btn");
+  const ctxRhymesBtn = document.getElementById("ctx-rhymes-btn");
+
+  const openSynonymsBtn = document.getElementById("open-synonyms-btn");
+  const openRhymeDictBtn = document.getElementById("open-rhyme-dict-btn");
+  const rhymeDictPanel = document.getElementById("rhyme-dict-panel");
+  const rhymeDictBackBtn = document.getElementById("rhyme-dict-back-btn");
+  const rhymeDictSoundBadge = document.getElementById("rhyme-dict-sound-badge");
+  const rhymeDictForm = document.getElementById("rhyme-dict-form");
+  const rhymeDictInput = document.getElementById("rhyme-dict-input");
+  const rhymeDictSubtitle = document.getElementById("rhyme-dict-subtitle");
+  const rhymeDictQualityEl = document.getElementById("rhyme-dict-quality");
+  const rhymeDictSyllablesEl = document.getElementById("rhyme-dict-syllables");
+  const rhymeDictGenderEl = document.getElementById("rhyme-dict-gender");
+  const rhymeDictPosEl = document.getElementById("rhyme-dict-pos");
+  const rhymeDictResultsEl = document.getElementById("rhyme-dict-results");
+  const rhymeDictEmptyEl = document.getElementById("rhyme-dict-empty");
 
   const measureCanvas = document.createElement("canvas");
   const measureCtx = measureCanvas.getContext("2d");
@@ -885,26 +939,62 @@
     };
   }
 
+  function setRightPanelMode(mode) {
+    state.rightPanelMode = mode;
+    state.rewriteMode = mode === "synonyms" && state.synMode === "context";
+    analysisView.classList.toggle("hidden", mode !== "analysis");
+    synonymsPanel.classList.toggle("hidden", mode !== "synonyms");
+    rhymeDictPanel.classList.toggle("hidden", mode !== "rhyme-dict");
+
+    const synOpen = mode === "synonyms";
+    openSynonymsBtn.classList.toggle("active", synOpen);
+    openSynonymsBtn.setAttribute("aria-pressed", String(synOpen));
+
+    const dictOpen = mode === "rhyme-dict";
+    openRhymeDictBtn.classList.toggle("active", dictOpen);
+    openRhymeDictBtn.setAttribute("aria-pressed", String(dictOpen));
+  }
+
+  function applySynonymsPanelMode(synMode) {
+    state.synMode = synMode;
+    const isFree = synMode === "free";
+    synContextHeader.classList.toggle("hidden", isFree);
+    synContextFilters.classList.toggle("hidden", isFree);
+    synSearchForm.classList.toggle("hidden", !isFree);
+    synFreeSubtitle.classList.toggle("hidden", !isFree);
+    synFreeFilters.classList.toggle("hidden", !isFree);
+  }
+
   function closeSynonymsPanel() {
+    clearTimeout(state.freeSynState.debounceTimer);
     if (state.synonymState.abortController) {
       state.synonymState.abortController.abort();
       state.synonymState.abortController = null;
     }
-    state.rewriteMode = false;
-    synonymsPanel.classList.add("hidden");
-    analysisView.classList.remove("hidden");
+    if (state.freeSynState.abortController) {
+      state.freeSynState.abortController.abort();
+      state.freeSynState.abortController = null;
+    }
+    setRightPanelMode("analysis");
   }
 
   function openSynonymsPanel(target) {
-    state.rewriteMode = true;
+    if (state.rhymeDictState.abortController) {
+      state.rhymeDictState.abortController.abort();
+      state.rhymeDictState.abortController = null;
+    }
+    if (state.freeSynState.abortController) {
+      state.freeSynState.abortController.abort();
+      state.freeSynState.abortController = null;
+    }
     state.synonymState.lineNumber = target.lineNumber;
     state.synonymState.charOffset = target.charOffset;
     state.synonymState.targetVerseSyllables = null;
     state.synonymState.requireSameRhyme = false;
     state.synonymState.data = null;
 
-    analysisView.classList.add("hidden");
-    synonymsPanel.classList.remove("hidden");
+    applySynonymsPanelMode("context");
+    setRightPanelMode("synonyms");
 
     synVerseBadge.textContent = `l. ${target.lineNumber}`;
     synTitle.textContent = `Synonymes de « ${target.word} »`;
@@ -1112,6 +1202,568 @@
     }
   }
 
+  function renderFreeSynonymsSyllablePills() {
+    const activeSyllKey =
+      state.freeSynState.syllablesMin === 4
+        ? "4+"
+        : state.freeSynState.syllables != null
+          ? String(state.freeSynState.syllables)
+          : "all";
+    synFreeSyllablesEl.innerHTML = RHYME_SYLL_DEFS.map((def) => {
+      const isActive = activeSyllKey === def.key;
+      return (
+        `<button type="button" class="rdict-filter-pill${isActive ? " active" : ""}"` +
+        ` data-syn-free-syll="${def.key}">${escapeHtml(def.label)}</button>`
+      );
+    }).join("");
+
+    synFreeSyllablesEl.querySelectorAll("[data-syn-free-syll]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const def = RHYME_SYLL_DEFS.find((d) => d.key === btn.dataset.synFreeSyll);
+        if (!def) return;
+        state.freeSynState.syllables = def.syll;
+        state.freeSynState.syllablesMin = def.min;
+        renderFreeSynonymsSyllablePills();
+        if (state.freeSynState.query.trim()) {
+          fetchFreeSynonyms();
+        }
+      });
+    });
+  }
+
+  function openFreeSynonymsPanel() {
+    if (state.rhymeDictState.abortController) {
+      state.rhymeDictState.abortController.abort();
+      state.rhymeDictState.abortController = null;
+    }
+    if (state.synonymState.abortController) {
+      state.synonymState.abortController.abort();
+      state.synonymState.abortController = null;
+    }
+    applySynonymsPanelMode("free");
+    setRightPanelMode("synonyms");
+    renderFreeSynonymsSyllablePills();
+
+    if (!synSearchInput.value.trim()) {
+      synVerseBadge.textContent = "—";
+      synFreeSubtitle.textContent = "Tapez un mot pour explorer ses synonymes.";
+      synFreeRhymeFilter.classList.add("hidden");
+      synResults.innerHTML = "";
+      synEmpty.classList.add("hidden");
+    } else if (state.freeSynState.data) {
+      renderFreeSynonymsResults(state.freeSynState.data);
+    }
+    synSearchInput.focus();
+  }
+
+  function renderFreeSynonymsResults(data) {
+    state.freeSynState.data = data;
+    if (!data || !data.found || !data.query_rhyme_ipa) {
+      synFreeRhymeFilter.classList.add("hidden");
+    } else {
+      synFreeRhymeFilter.textContent = `Conserver la rime [${data.query_rhyme_ipa}]`;
+      synFreeRhymeFilter.classList.remove("hidden");
+      synFreeRhymeFilter.classList.toggle(
+        "active",
+        state.freeSynState.requireSameRhyme
+      );
+      synFreeRhymeFilter.setAttribute(
+        "aria-pressed",
+        String(state.freeSynState.requireSameRhyme)
+      );
+      synFreeRhymeFilter.disabled = !data.has_same_rhyme;
+    }
+
+    if (!data || !data.found) {
+      synVerseBadge.textContent = "—";
+      synFreeSubtitle.textContent = data && data.query
+        ? `Aucun synonyme trouvé pour « ${data.query} ».`
+        : "Tapez un mot pour explorer ses synonymes.";
+      synResults.innerHTML = "";
+      synEmpty.textContent = "Essayez un autre mot ou une forme au singulier/infinitif.";
+      synEmpty.classList.toggle("hidden", !(data && data.query));
+      return;
+    }
+
+    const total = data.total_matching || 0;
+    synVerseBadge.textContent = `${total} syn.`;
+    const resolvedNote =
+      data.resolved_word &&
+      data.resolved_word.toLowerCase() !== data.query.toLowerCase()
+        ? ` (entrée : ${data.resolved_word})`
+        : "";
+    synFreeSubtitle.textContent = `Synonymes de « ${data.query} »${resolvedNote}`;
+
+    const candidates = data.candidates || [];
+    if (!candidates.length) {
+      synResults.innerHTML = "";
+      synEmpty.textContent = "Aucun synonyme ne correspond à ces filtres.";
+      synEmpty.classList.remove("hidden");
+      return;
+    }
+
+    synEmpty.classList.add("hidden");
+    synResults.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    candidates.forEach((cand, idx) => {
+      const wrapper = document.createElement("div");
+      wrapper.className = "rdict-item";
+      wrapper.dataset.synFreeIdx = String(idx);
+      const syllText = `${cand.syllables} syll.`;
+      const rhymeBadge =
+        cand.keeps_rhyme === true
+          ? '<span class="syn-rhyme-badge" title="Conserve la rime">rime</span>'
+          : "";
+      wrapper.innerHTML =
+        `<button type="button" class="rdict-item-copy" data-syn-copy="${escapeHtml(cand.word)}" title="Copier « ${escapeHtml(cand.word)} »">` +
+        `<span class="rdict-word-row">` +
+        `<span class="rdict-word">${escapeHtml(cand.word)}</span>` +
+        `<span class="rdict-ipa">[${escapeHtml(cand.ipa)}]</span>` +
+        `</span>` +
+        `<span class="rdict-submeta">${escapeHtml(cand.pos)} · ${escapeHtml(syllText)}</span>` +
+        `</button>` +
+        `<div class="rdict-item-right">` +
+        `${rhymeBadge}` +
+        `<button type="button" class="rdict-insert-btn" data-syn-insert="${escapeHtml(cand.word)}" title="Insérer au curseur">+</button>` +
+        `</div>`;
+
+      const copyBtn = wrapper.querySelector("[data-syn-copy]");
+      copyBtn.addEventListener("click", async () => {
+        const word = copyBtn.dataset.synCopy;
+        const wordEl = copyBtn.querySelector(".rdict-word");
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(word);
+          }
+        } catch (_err) {
+          // Ignored in restricted browser contexts
+        }
+        if (wordEl) {
+          clearTimeout(copyBtn._copyTimer);
+          wordEl.textContent = `${word} (copié)`;
+          copyBtn._copyTimer = setTimeout(() => {
+            wordEl.textContent = word;
+          }, 900);
+        }
+      });
+
+      const insertBtn = wrapper.querySelector("[data-syn-insert]");
+      insertBtn.addEventListener("click", () => {
+        insertWordAtCursor(insertBtn.dataset.synInsert);
+      });
+
+      frag.appendChild(wrapper);
+    });
+    synResults.appendChild(frag);
+  }
+
+  async function fetchFreeSynonyms() {
+    if (state.freeSynState.abortController) {
+      state.freeSynState.abortController.abort();
+    }
+    const query = state.freeSynState.query.trim();
+    if (!query) {
+      renderFreeSynonymsResults(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    state.freeSynState.abortController = controller;
+    synFreeSubtitle.textContent = "Recherche en cours…";
+
+    try {
+      const response = await fetch("/api/synonyms/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          query,
+          syllables: state.freeSynState.syllables,
+          syllables_min: state.freeSynState.syllablesMin,
+          pos: state.freeSynState.pos,
+          require_same_rhyme: state.freeSynState.requireSameRhyme,
+          tolerant_rhymes: state.tolerantRhymes,
+          limit: 50,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (state.freeSynState.abortController === controller) {
+        renderFreeSynonymsResults(data);
+      }
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      console.error("Erreur de recherche de synonymes :", err);
+      synFreeSubtitle.textContent = "";
+      synResults.innerHTML = "";
+      synEmpty.textContent = "Impossible de charger les synonymes.";
+      synEmpty.classList.remove("hidden");
+    }
+  }
+
+  // Rhyme dictionary panel (independent rewriting tool)
+  const RHYME_QUALITY_DEFS = [
+    { key: "all", label: "Toutes" },
+    { key: "riche", label: "Riches" },
+    { key: "suffisante", label: "Suffisantes" },
+    { key: "pauvre", label: "Pauvres" },
+  ];
+
+  const RHYME_SYLL_DEFS = [
+    { key: "all", label: "Toutes", syll: null, min: null },
+    { key: "1", label: "1", syll: 1, min: null },
+    { key: "2", label: "2", syll: 2, min: null },
+    { key: "3", label: "3", syll: 3, min: null },
+    { key: "4+", label: "4+", syll: null, min: 4 },
+  ];
+
+  const RHYME_MODE_LABELS = {
+    word: "mot",
+    ipa: "API",
+    suffix: "suffixe",
+  };
+
+  function closeRhymeDictPanel() {
+    clearTimeout(state.rhymeDictState.debounceTimer);
+    if (state.rhymeDictState.abortController) {
+      state.rhymeDictState.abortController.abort();
+      state.rhymeDictState.abortController = null;
+    }
+    setRightPanelMode("analysis");
+  }
+
+  function openRhymeDictPanel(initialQuery = null, context = null) {
+    if (state.synonymState.abortController) {
+      state.synonymState.abortController.abort();
+      state.synonymState.abortController = null;
+    }
+    setRightPanelMode("rhyme-dict");
+    renderRhymeDictFilterPills(state.rhymeDictState.data);
+
+    if (initialQuery !== null) {
+      state.rhymeDictState.query = initialQuery;
+      state.rhymeDictState.context = context;
+      state.rhymeDictState.quality = "all";
+      rhymeDictInput.value = initialQuery;
+      fetchRhymeDict();
+    } else if (!rhymeDictInput.value.trim()) {
+      rhymeDictSoundBadge.textContent = "—";
+      rhymeDictSubtitle.textContent =
+        "Tapez un mot, un suffixe (-oir, -tion) ou une transcription API.";
+      rhymeDictResultsEl.innerHTML = "";
+      rhymeDictEmptyEl.classList.add("hidden");
+    }
+    rhymeDictInput.focus();
+  }
+
+  function renderRhymeDictFilterPills(data) {
+    const counts = (data && data.counts_by_quality) || {};
+    const total = data ? data.total_matching || 0 : 0;
+
+    rhymeDictQualityEl.innerHTML = RHYME_QUALITY_DEFS.map((def) => {
+      const isActive = state.rhymeDictState.quality === def.key;
+      const countText = data
+        ? ` (${def.key === "all" ? total : counts[def.key] || 0})`
+        : "";
+      return (
+        `<button type="button" class="rdict-filter-pill${isActive ? " active" : ""}"` +
+        ` data-rdict-quality="${def.key}">${escapeHtml(def.label + countText)}</button>`
+      );
+    }).join("");
+
+    rhymeDictQualityEl.querySelectorAll("[data-rdict-quality]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.rhymeDictState.quality = btn.dataset.rdictQuality;
+        if (state.rhymeDictState.query.trim()) {
+          fetchRhymeDict();
+        } else {
+          renderRhymeDictFilterPills(state.rhymeDictState.data);
+        }
+      });
+    });
+
+    const activeSyllKey =
+      state.rhymeDictState.syllablesMin === 4
+        ? "4+"
+        : state.rhymeDictState.syllables != null
+          ? String(state.rhymeDictState.syllables)
+          : "all";
+    rhymeDictSyllablesEl.innerHTML = RHYME_SYLL_DEFS.map((def) => {
+      const isActive = activeSyllKey === def.key;
+      return (
+        `<button type="button" class="rdict-filter-pill${isActive ? " active" : ""}"` +
+        ` data-rdict-syll="${def.key}">${escapeHtml(def.label)}</button>`
+      );
+    }).join("");
+
+    rhymeDictSyllablesEl.querySelectorAll("[data-rdict-syll]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const def = RHYME_SYLL_DEFS.find((d) => d.key === btn.dataset.rdictSyll);
+        if (!def) return;
+        state.rhymeDictState.syllables = def.syll;
+        state.rhymeDictState.syllablesMin = def.min;
+        if (state.rhymeDictState.query.trim()) {
+          fetchRhymeDict();
+        } else {
+          renderRhymeDictFilterPills(state.rhymeDictState.data);
+        }
+      });
+    });
+  }
+
+  function insertWordAtCursor(word) {
+    const start = poemInput.selectionStart ?? poemInput.value.length;
+    const end = poemInput.selectionEnd ?? start;
+    const before = poemInput.value.slice(0, start);
+    const after = poemInput.value.slice(end);
+    const needSpaceBefore = before.length > 0 && /[\p{L}\p{N},;:.!?]$/u.test(before);
+    const insertion = (needSpaceBefore ? " " : "") + word;
+    poemInput.value = before + insertion + after;
+    const nextPos = start + insertion.length;
+    updateLocalMeta();
+    renderEditorTracks();
+    scheduleAnalyze(0);
+    poemInput.focus({ preventScroll: true });
+    poemInput.setSelectionRange(nextPos, nextPos);
+  }
+
+  function buildRhymeDictItemEl(cand, idx) {
+    const gCode = cand.gender === "feminine" ? "F" : "M";
+    const gTitle = cand.gender === "feminine" ? "Rime féminine" : "Rime masculine";
+    const qLabel =
+      cand.quality === "riche"
+        ? "riche"
+        : cand.quality === "suffisante"
+          ? "suff."
+          : "pauvre";
+    const syllText = `${cand.syllables} syll.`;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "rdict-item";
+    wrapper.dataset.rdictIdx = String(idx);
+    wrapper.innerHTML =
+      `<button type="button" class="rdict-item-copy" data-rdict-copy="${escapeHtml(cand.word)}" title="Copier « ${escapeHtml(cand.word)} »">` +
+      `<span class="rdict-word-row">` +
+      `<span class="rdict-word">${escapeHtml(cand.word)}</span>` +
+      `<span class="rdict-ipa">[${escapeHtml(cand.ipa)}]</span>` +
+      `</span>` +
+      `<span class="rdict-submeta">${escapeHtml(cand.pos)} · ${escapeHtml(syllText)}</span>` +
+      `</button>` +
+      `<div class="rdict-item-right">` +
+      `<span class="rdict-quality-badge q-${escapeHtml(cand.quality)}" title="Rime ${escapeHtml(cand.quality)} (${cand.common_phonemes} phonème(s) commun(s))">${qLabel}</span>` +
+      `<span class="rdict-gender-pill" title="${gTitle}">${gCode}</span>` +
+      `<button type="button" class="rdict-insert-btn" data-rdict-insert="${escapeHtml(cand.word)}" title="Insérer au curseur">+</button>` +
+      `</div>`;
+
+    const copyBtn = wrapper.querySelector("[data-rdict-copy]");
+    copyBtn.addEventListener("click", async () => {
+      const word = copyBtn.dataset.rdictCopy;
+      const wordEl = copyBtn.querySelector(".rdict-word");
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(word);
+        }
+      } catch (_err) {
+        // Ignored in restricted browser contexts
+      }
+      if (wordEl) {
+        clearTimeout(copyBtn._copyTimer);
+        wordEl.textContent = `${word} (copié)`;
+        copyBtn._copyTimer = setTimeout(() => {
+          wordEl.textContent = word;
+        }, 900);
+      }
+    });
+
+    const insertBtn = wrapper.querySelector("[data-rdict-insert]");
+    insertBtn.addEventListener("click", () => {
+      insertWordAtCursor(insertBtn.dataset.rdictInsert);
+    });
+
+    return wrapper;
+  }
+
+  function updateRhymeDictFooter() {
+    const existing = rhymeDictResultsEl.querySelector(".rdict-more-row");
+    if (existing) existing.remove();
+
+    const shown = state.rhymeDictState.items.length;
+    const total = state.rhymeDictState.filteredTotal;
+    if (!shown) return;
+
+    const footer = document.createElement("div");
+    footer.className = "rdict-more-row";
+
+    const counter = document.createElement("span");
+    counter.textContent = `Affichées : ${shown} / ${total}`;
+    footer.appendChild(counter);
+
+    if (state.rhymeDictState.hasMore) {
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "rdict-load-more-btn";
+      moreBtn.textContent = state.rhymeDictState.loadingMore
+        ? "Chargement…"
+        : "Charger plus";
+      moreBtn.disabled = state.rhymeDictState.loadingMore;
+      moreBtn.addEventListener("click", () => fetchRhymeDict(true));
+      footer.appendChild(moreBtn);
+    }
+
+    rhymeDictResultsEl.appendChild(footer);
+  }
+
+  function renderRhymeDictResults(data, append = false) {
+    state.rhymeDictState.data = data;
+    renderRhymeDictFilterPills(data);
+
+    if (!data || !data.found) {
+      state.rhymeDictState.items = [];
+      state.rhymeDictState.offset = 0;
+      state.rhymeDictState.hasMore = false;
+      state.rhymeDictState.filteredTotal = 0;
+      rhymeDictSoundBadge.textContent = "—";
+      rhymeDictSubtitle.textContent = data && data.query
+        ? `Aucun son reconnu pour « ${data.query} ».`
+        : "Tapez un mot, un suffixe (-oir, -tion) ou une transcription API.";
+      rhymeDictResultsEl.innerHTML = "";
+      rhymeDictEmptyEl.textContent =
+        "Essayez un autre mot, un suffixe (-oir, -tion) ou une notation API ([waʁ]).";
+      rhymeDictEmptyEl.classList.toggle("hidden", !(data && data.query));
+      return;
+    }
+
+    const total = data.total_matching || 0;
+    const rhymeLabel = data.rhyme_sound_ipa ? `[${data.rhyme_sound_ipa}]` : "—";
+    rhymeDictSoundBadge.textContent = `${rhymeLabel} · ${total}`;
+
+    const modeLabel = RHYME_MODE_LABELS[data.mode] || data.mode;
+    const genderPart =
+      data.query_gender === "feminine"
+        ? " · rime féminine"
+        : data.query_gender === "masculine"
+          ? " · rime masculine"
+          : "";
+    rhymeDictSubtitle.textContent =
+      `Résolu (${modeLabel}) : [${data.resolved_ipa || data.rhyme_sound_ipa}]${genderPart}`;
+
+    const page = data.candidates || [];
+    state.rhymeDictState.filteredTotal =
+      data.filtered_total != null ? data.filtered_total : page.length;
+    state.rhymeDictState.hasMore = Boolean(data.has_more);
+
+    if (!append) {
+      state.rhymeDictState.items = [...page];
+      state.rhymeDictState.offset = page.length;
+      rhymeDictResultsEl.innerHTML = "";
+      rhymeDictResultsEl.scrollTop = 0;
+
+      if (!page.length) {
+        rhymeDictEmptyEl.textContent = "Aucune rime ne correspond à ces filtres.";
+        rhymeDictEmptyEl.classList.remove("hidden");
+        return;
+      }
+
+      rhymeDictEmptyEl.classList.add("hidden");
+      const frag = document.createDocumentFragment();
+      page.forEach((cand, idx) => {
+        frag.appendChild(buildRhymeDictItemEl(cand, idx));
+      });
+      rhymeDictResultsEl.appendChild(frag);
+      updateRhymeDictFooter();
+      return;
+    }
+
+    const baseIdx = state.rhymeDictState.items.length;
+    state.rhymeDictState.items.push(...page);
+    state.rhymeDictState.offset = state.rhymeDictState.items.length;
+    const existingFooter = rhymeDictResultsEl.querySelector(".rdict-more-row");
+    if (existingFooter) existingFooter.remove();
+
+    const frag = document.createDocumentFragment();
+    page.forEach((cand, i) => {
+      frag.appendChild(buildRhymeDictItemEl(cand, baseIdx + i));
+    });
+    rhymeDictResultsEl.appendChild(frag);
+    updateRhymeDictFooter();
+  }
+
+  async function fetchRhymeDict(append = false) {
+    if (append) {
+      if (state.rhymeDictState.loadingMore || !state.rhymeDictState.hasMore) {
+        return;
+      }
+      state.rhymeDictState.loadingMore = true;
+      updateRhymeDictFooter();
+    } else {
+      if (state.rhymeDictState.abortController) {
+        state.rhymeDictState.abortController.abort();
+      }
+      state.rhymeDictState.loadingMore = false;
+    }
+
+    const query = state.rhymeDictState.query.trim();
+    if (!query) {
+      renderRhymeDictResults(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    state.rhymeDictState.abortController = controller;
+    if (!append) {
+      rhymeDictSubtitle.textContent = "Recherche des rimes…";
+    }
+
+    const ctx = state.rhymeDictState.context;
+    const payload = {
+      query,
+      tolerant_rhymes: state.tolerantRhymes,
+      quality: state.rhymeDictState.quality,
+      gender: state.rhymeDictState.gender,
+      syllables: state.rhymeDictState.syllables,
+      syllables_min: state.rhymeDictState.syllablesMin,
+      pos: state.rhymeDictState.pos,
+      offset: append ? state.rhymeDictState.offset : 0,
+      limit: 80,
+    };
+    if (ctx) {
+      payload.text = poemInput.value;
+      payload.line_number = ctx.lineNumber;
+      payload.char_offset = ctx.charOffset;
+    }
+
+    try {
+      const response = await fetch("/api/rhymes/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (state.rhymeDictState.abortController === controller) {
+        state.rhymeDictState.loadingMore = false;
+        renderRhymeDictResults(data, append);
+      }
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      state.rhymeDictState.loadingMore = false;
+      console.error("Erreur de recherche de rimes :", err);
+      if (append) {
+        updateRhymeDictFooter();
+      } else {
+        rhymeDictSubtitle.textContent = "";
+        rhymeDictResultsEl.innerHTML = "";
+        rhymeDictEmptyEl.textContent = "Impossible de charger les rimes.";
+        rhymeDictEmptyEl.classList.remove("hidden");
+      }
+    }
+  }
+
   // Events
   poemInput.addEventListener("input", () => {
     hideContextMenu();
@@ -1142,6 +1794,109 @@
     }
   });
 
+  ctxRhymesBtn.addEventListener("click", () => {
+    const target = state.contextTarget;
+    hideContextMenu();
+    if (target) {
+      openRhymeDictPanel(target.word, {
+        lineNumber: target.lineNumber,
+        charOffset: target.charOffset,
+      });
+    }
+  });
+
+  openSynonymsBtn.addEventListener("click", () => {
+    if (state.rightPanelMode === "synonyms" && state.synMode === "free") {
+      closeSynonymsPanel();
+    } else {
+      openFreeSynonymsPanel();
+    }
+  });
+
+  synSearchForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTimeout(state.freeSynState.debounceTimer);
+    if (synSearchInput.value.trim() !== state.freeSynState.query.trim()) {
+      state.freeSynState.requireSameRhyme = false;
+    }
+    state.freeSynState.query = synSearchInput.value;
+    fetchFreeSynonyms();
+  });
+
+  synSearchInput.addEventListener("input", () => {
+    if (synSearchInput.value.trim() !== state.freeSynState.query.trim()) {
+      state.freeSynState.requireSameRhyme = false;
+    }
+    state.freeSynState.query = synSearchInput.value;
+    clearTimeout(state.freeSynState.debounceTimer);
+    state.freeSynState.debounceTimer = setTimeout(fetchFreeSynonyms, 280);
+  });
+
+  synFreePosEl.addEventListener("change", () => {
+    state.freeSynState.pos = synFreePosEl.value;
+    if (state.freeSynState.query.trim()) {
+      fetchFreeSynonyms();
+    }
+  });
+
+  synFreeRhymeFilter.addEventListener("click", () => {
+    if (synFreeRhymeFilter.disabled) return;
+    state.freeSynState.requireSameRhyme = !state.freeSynState.requireSameRhyme;
+    fetchFreeSynonyms();
+  });
+
+  openRhymeDictBtn.addEventListener("click", () => {
+    if (state.rightPanelMode === "rhyme-dict") {
+      closeRhymeDictPanel();
+    } else {
+      openRhymeDictPanel();
+    }
+  });
+
+  rhymeDictBackBtn.addEventListener("click", () => {
+    closeRhymeDictPanel();
+  });
+
+  rhymeDictForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTimeout(state.rhymeDictState.debounceTimer);
+    state.rhymeDictState.query = rhymeDictInput.value;
+    state.rhymeDictState.context = null;
+    fetchRhymeDict();
+  });
+
+  rhymeDictInput.addEventListener("input", () => {
+    state.rhymeDictState.query = rhymeDictInput.value;
+    state.rhymeDictState.context = null;
+    clearTimeout(state.rhymeDictState.debounceTimer);
+    state.rhymeDictState.debounceTimer = setTimeout(fetchRhymeDict, 280);
+  });
+
+  rhymeDictGenderEl.addEventListener("change", () => {
+    state.rhymeDictState.gender = rhymeDictGenderEl.value;
+    if (state.rhymeDictState.query.trim()) {
+      fetchRhymeDict();
+    }
+  });
+
+  rhymeDictPosEl.addEventListener("change", () => {
+    state.rhymeDictState.pos = rhymeDictPosEl.value;
+    if (state.rhymeDictState.query.trim()) {
+      fetchRhymeDict();
+    }
+  });
+
+  rhymeDictResultsEl.addEventListener("scroll", () => {
+    if (
+      state.rhymeDictState.hasMore &&
+      !state.rhymeDictState.loadingMore &&
+      rhymeDictResultsEl.scrollTop + rhymeDictResultsEl.clientHeight >=
+        rhymeDictResultsEl.scrollHeight - 80
+    ) {
+      fetchRhymeDict(true);
+    }
+  });
+
   synonymsBackBtn.addEventListener("click", () => {
     closeSynonymsPanel();
   });
@@ -1165,8 +1920,10 @@
     if (event.key !== "Escape") return;
     if (!contextMenu.classList.contains("hidden")) {
       hideContextMenu();
-    } else if (state.rewriteMode) {
+    } else if (state.rightPanelMode === "synonyms") {
       closeSynonymsPanel();
+    } else if (state.rightPanelMode === "rhyme-dict") {
+      closeRhymeDictPanel();
     }
   });
 
@@ -1228,8 +1985,19 @@
       });
       updateModeExplanation();
       scheduleAnalyze(0);
-      if (state.rewriteMode) {
-        fetchSynonyms();
+      if (state.rightPanelMode === "synonyms") {
+        if (state.synMode === "free") {
+          if (state.freeSynState.query.trim()) {
+            fetchFreeSynonyms();
+          }
+        } else {
+          fetchSynonyms();
+        }
+      } else if (
+        state.rightPanelMode === "rhyme-dict" &&
+        state.rhymeDictState.query.trim()
+      ) {
+        fetchRhymeDict();
       }
     });
   });
@@ -1261,7 +2029,9 @@
 
   // Init
   syncMeterSelectForForm();
+  renderRhymeDictFilterPills(null);
   setActiveTab(state.activeTab);
+  setRightPanelMode("analysis");
   updateModeExplanation();
   updateLocalMeta();
   renderEditorTracks();

@@ -33,6 +33,17 @@ def test_index_serves_html():
     assert 'data-tab="figures"' in response.text
     assert 'data-tab="lexical"' in response.text
     assert 'data-tab="synonyms"' not in response.text
+    assert 'data-tab="rhyme-dict"' not in response.text
+    assert "open-synonyms-btn" in response.text
+    assert "open-rhyme-dict-btn" in response.text
+    assert ">\n          Synonymes\n        </button>" in response.text
+    assert ">\n          Rimes\n        </button>" in response.text
+    assert "Rimeur" not in response.text
+    assert "Synonymes…" not in response.text
+    assert "Trouver des rimes" not in response.text
+    assert "ctx-rhymes-btn" in response.text
+    assert "rhyme-dict-panel" in response.text
+    assert "rhyme-dict-input" in response.text
     assert "form-card" in response.text
     assert "figures-card" in response.text
     assert "figures-list" in response.text
@@ -41,6 +52,7 @@ def test_index_serves_html():
     assert "context-menu" in response.text
     assert "synonyms-panel" in response.text
     assert "synonyms-back-btn" in response.text
+    assert "syn-free-rhyme-filter" in response.text
     assert "Syllabes" in response.text
     assert "Rimes" in response.text
     assert "status-text" not in response.text
@@ -257,3 +269,86 @@ def test_analyze_includes_figures_of_style():
     assert set(figures["counts_by_category"]) == {"sound", "repetition", "imagery"}
     types = {item["figure_type"] for item in figures["items"]}
     assert {"simile", "antithesis", "enumeration"}.issubset(types)
+
+
+def test_rhyme_dict_endpoint_word_suffix_and_filters():
+    res_word = client.post(
+        "/api/rhymes/search",
+        json={"query": "chanson", "quality": "riche", "limit": 20},
+    )
+    assert res_word.status_code == 200
+    data = res_word.json()
+    assert data["found"] is True
+    assert data["mode"] == "word"
+    assert data["rhyme_sound_ipa"] == "ɔ̃"
+    assert data["candidates"]
+    assert all(c["quality"] == "riche" for c in data["candidates"])
+
+    res_suffix = client.post(
+        "/api/rhymes/search",
+        json={"query": "-oir", "syllables": 1, "limit": 20},
+    )
+    assert res_suffix.status_code == 200
+    s_data = res_suffix.json()
+    assert s_data["found"] is True
+    assert s_data["mode"] == "suffix"
+    assert s_data["resolved_ipa"] == "waʁ"
+    assert s_data["candidates"]
+    assert all(c["syllables"] == 1 for c in s_data["candidates"])
+
+    res_ctx = client.post(
+        "/api/rhymes/search",
+        json={
+            "query": "fils",
+            "text": "Les fils de laine tombent",
+            "line_number": 1,
+            "char_offset": 5,
+            "limit": 10,
+        },
+    )
+    assert res_ctx.status_code == 200
+    assert res_ctx.json()["found"] is True
+
+    page1 = client.post(
+        "/api/rhymes/search",
+        json={"query": "chanson", "offset": 0, "limit": 20},
+    ).json()
+    page2 = client.post(
+        "/api/rhymes/search",
+        json={"query": "chanson", "offset": 20, "limit": 20},
+    ).json()
+    assert page1["has_more"] is True
+    assert page1["filtered_total"] == page2["filtered_total"]
+    w1 = {c["word"].lower() for c in page1["candidates"]}
+    w2 = {c["word"].lower() for c in page2["candidates"]}
+    assert w1.isdisjoint(w2)
+
+
+def test_synonyms_search_free_endpoint():
+    res = client.post(
+        "/api/synonyms/search",
+        json={"query": "lumière", "pos": "nom", "limit": 20},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["found"] is True
+    assert data["query_rhyme_ipa"] is not None
+    assert isinstance(data["has_same_rhyme"], bool)
+    assert data["total_matching"] >= len(data["candidates"]) > 0
+    assert all(c["pos"] == "nom" for c in data["candidates"])
+
+    res_rhyme = client.post(
+        "/api/synonyms/search",
+        json={
+            "query": "douleur",
+            "require_same_rhyme": True,
+            "tolerant_rhymes": True,
+            "limit": 20,
+        },
+    )
+    assert res_rhyme.status_code == 200
+    r_data = res_rhyme.json()
+    assert r_data["found"] is True
+    assert r_data["has_same_rhyme"] is True
+    assert r_data["candidates"]
+    assert all(c["keeps_rhyme"] is True for c in r_data["candidates"])

@@ -1257,6 +1257,7 @@ html, body {
 
 .syn-rhyme-pill {
   font-size: 12px;
+  align-self: flex-start;
 }
 
 .syn-rhyme-pill:disabled {
@@ -1363,6 +1364,269 @@ html, body {
   font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* Rhyme dictionary panel */
+.rdict-search-form {
+  display: flex;
+  gap: 6px;
+}
+
+.rdict-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.14s ease;
+}
+
+.rdict-input:focus {
+  border-color: var(--text);
+}
+
+.rdict-submit-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--text);
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--bg);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.14s ease;
+}
+
+.rdict-submit-btn:hover {
+  opacity: 0.88;
+}
+
+.rdict-filters {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rdict-secondary-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rdict-selects-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rdict-filter-pill {
+  padding: 3px 9px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--textSecondary);
+  font-family: var(--font-sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.rdict-filter-pill:hover {
+  border-color: var(--textMuted);
+  color: var(--textTitle);
+}
+
+.rdict-filter-pill.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.rdict-results {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: calc(100vh - 415px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.rdict-item {
+  width: 100%;
+  border: 1px solid var(--cardBorder);
+  border-radius: 6px;
+  background: var(--card);
+  padding: 7px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.rdict-item:hover {
+  background: var(--cardSelected);
+  border-color: var(--divider);
+}
+
+.rdict-item-copy {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rdict-word-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rdict-word {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--textTitle);
+}
+
+.rdict-ipa {
+  font-family: var(--font-ipa);
+  font-size: 12px;
+  color: var(--textMuted);
+}
+
+.rdict-submeta {
+  font-family: var(--font-sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 11px;
+  color: var(--textMuted);
+}
+
+.rdict-item-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.rdict-quality-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--badgeBg);
+  color: var(--textSecondary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.rdict-quality-badge.q-riche {
+  background: #ECF4F0;
+  color: #3B6B56;
+  border-color: #C6DFD3;
+}
+
+.rdict-quality-badge.q-suffisante {
+  background: #EDF2F7;
+  color: #3B5B7C;
+  border-color: #CBD8E6;
+}
+
+.rdict-gender-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--cardSelected);
+  border: 1px solid var(--cardBorder);
+  color: var(--textMuted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.rdict-insert-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--textSecondary);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.rdict-insert-btn:hover {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.rdict-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 2px 2px;
+  font-family: var(--font-sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 11.5px;
+  color: var(--textMuted);
+}
+
+.rdict-load-more-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--textSecondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.rdict-load-more-btn:hover:not(:disabled) {
+  background: var(--cardSelected);
+  border-color: var(--textMuted);
+  color: var(--textTitle);
+}
+
+.rdict-load-more-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 /* Responsive */
