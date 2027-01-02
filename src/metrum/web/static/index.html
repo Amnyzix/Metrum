@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>metrum</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
 </head>
 <body>
   <header class="app-header">
@@ -202,6 +202,16 @@
           >
             Lexique
           </button>
+          <button
+            type="button"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="atmosphere-card"
+            data-tab="atmosphere"
+          >
+            Atmosphère
+          </button>
         </div>
 
         <!-- Carte Rimes -->
@@ -320,6 +330,37 @@
               <div class="freq-title">Top lemmes</div>
               <div class="freq-bars" id="top-lemmas"></div>
             </div>
+          </div>
+        </section>
+
+        <!-- Carte Atmosphère & musicalité -->
+        <section class="verso-card hidden" id="atmosphere-card" role="tabpanel">
+          <div class="card-head">
+            <h2 class="section-label">Atmosphère &amp; musicalité</h2>
+            <span class="neutral-badge" id="atmo-dominant-badge">—</span>
+          </div>
+          <p class="atmo-summary" id="atmo-summary">
+            Écrivez quelques vers pour révéler l'atmosphère du poème.
+          </p>
+
+          <div class="atmo-section">
+            <div class="freq-title">Émotions</div>
+            <div class="atmo-emotions" id="atmo-emotions"></div>
+            <div class="atmo-progression hidden" id="atmo-progression"></div>
+          </div>
+
+          <div class="atmo-section">
+            <div class="freq-title">Musicalité &amp; souffle</div>
+            <div class="atmo-sound-sense hidden" id="atmo-sound-sense"></div>
+            <div class="atmo-gauges" id="atmo-gauges"></div>
+            <div class="atmo-chips-row" id="atmo-sound-chips"></div>
+            <div class="atmo-highlights" id="atmo-sound-highlights"></div>
+            <div class="atmo-enjambments" id="atmo-enjambments"></div>
+          </div>
+
+          <div class="atmo-section">
+            <div class="freq-title">Voix &amp; mouvement</div>
+            <div class="atmo-chips-row" id="atmo-voice-chips"></div>
           </div>
         </section>
       </div>
@@ -487,6 +528,6 @@
     aria-hidden="true"
   ></div>
 
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

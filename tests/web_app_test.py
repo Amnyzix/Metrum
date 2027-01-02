@@ -36,6 +36,8 @@ def test_index_serves_html():
     assert 'data-tab="form"' in response.text
     assert 'data-tab="figures"' in response.text
     assert 'data-tab="lexical"' in response.text
+    assert 'data-tab="atmosphere"' in response.text
+    assert "atmosphere-card" in response.text
     assert 'data-tab="synonyms"' not in response.text
     assert 'data-tab="rhyme-dict"' not in response.text
     assert "open-synonyms-btn" in response.text
@@ -650,3 +652,28 @@ def test_analyze_dieresis_candidates_and_override():
     assert d_ov["form"]["dieresis_candidates"][0]["is_overridden"] is True
     assert d_ov["form"]["caesuras"][0]["is_valid"] is True
     assert d_ov["form"]["caesuras"][0]["word"] == "passion"
+
+
+def test_analyze_includes_atmosphere_block():
+    poem = (
+        "Demain, dès l'aube, à l'heure où blanchit la campagne,\n"
+        "Je partirai. Vois-tu, je sais que tu m'attends.\n\n"
+        "Seul, inconnu, le dos courbé, les mains croisées,\n"
+        "Triste, et le jour pour moi sera comme la nuit."
+    )
+    res = client.post("/api/analyze", json={"text": poem})
+    assert res.status_code == 200
+    atmo = res.json()["atmosphere"]
+    assert atmo["summary"]
+    assert atmo["voice"]["stance_label"] == "Intime (je → tu)"
+    assert len(atmo["valence_arc"]) == 2
+    assert len(atmo["stanza_progression"]) == 2
+    assert atmo["sound_sense"]["status"] in ("aligned", "contrast", "neutral")
+    assert atmo["sound_sense"]["detail"]
+    assert atmo["musicality"]["nasal_label"] in (
+        "Peu nasal",
+        "Modéré",
+        "Très résonant",
+    )
+    assert len(atmo["breath"]["syllable_profile"]) == 4
+    assert "fluidity_balance" in atmo["musicality"]

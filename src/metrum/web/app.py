@@ -223,6 +223,7 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
     form_analysis = analysis.form
     figures_analysis = analysis.figures
     lexical = analysis.lexical
+    atmosphere = analysis.atmosphere
     rhyme_by_verse = {vr.verse_index: vr for vr in rhymes.verse_rhymes}
 
     stanzas_out = []
@@ -439,6 +440,119 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                 }
                 for field in lexical.lexical_fields
             ],
+        },
+        "atmosphere": {
+            "summary": atmosphere.summary,
+            "dominant_emotion": atmosphere.dominant_emotion,
+            "emotions": [
+                {
+                    "key": e.key,
+                    "label": e.label,
+                    "color": e.color,
+                    "share": e.share,
+                    "score": e.score,
+                    "words": e.words,
+                    "line_numbers": e.line_numbers,
+                    "spans": [
+                        {
+                            "line_number": sp.line_number,
+                            "start": sp.start,
+                            "end": sp.end,
+                        }
+                        for sp in e.spans
+                    ],
+                }
+                for e in atmosphere.emotions
+            ],
+            "valence_arc": [
+                {
+                    "label": pt.label,
+                    "index": pt.index,
+                    "valence": pt.valence,
+                    "line_numbers": pt.line_numbers,
+                }
+                for pt in atmosphere.valence_arc
+            ],
+            "stanza_progression": [
+                {
+                    "stanza_index": st.stanza_index,
+                    "line_numbers": st.line_numbers,
+                    "emotions": st.emotions,
+                    "words": st.words,
+                    "color": st.color,
+                    "spans": [
+                        {
+                            "line_number": sp.line_number,
+                            "start": sp.start,
+                            "end": sp.end,
+                        }
+                        for sp in st.spans
+                    ],
+                }
+                for st in atmosphere.stanza_progression
+            ],
+            "sound_sense": {
+                "status": atmosphere.sound_sense.status,
+                "title": atmosphere.sound_sense.title,
+                "detail": atmosphere.sound_sense.detail,
+            },
+            "musicality": {
+                "fluidity_balance": atmosphere.musicality.fluidity_balance,
+                "vowel_darkness": atmosphere.musicality.vowel_darkness,
+                "nasal_density": atmosphere.musicality.nasal_density,
+                "nasal_label": atmosphere.musicality.nasal_label,
+                "echo_density": atmosphere.musicality.echo_density,
+                "fluid_label": atmosphere.musicality.fluid_label,
+                "vowel_label": atmosphere.musicality.vowel_label,
+                "echo_label": atmosphere.musicality.echo_label,
+                "highlights": [
+                    {
+                        "kind": hl.kind,
+                        "label": hl.label,
+                        "verse_index": hl.verse_index,
+                        "line_number": hl.line_number,
+                        "excerpt": hl.excerpt,
+                    }
+                    for hl in atmosphere.musicality.highlights
+                ],
+            },
+            "breath": {
+                "enjambment_ratio": atmosphere.breath.enjambment_ratio,
+                "punctuation_rate": atmosphere.breath.punctuation_rate,
+                "exclamation_count": atmosphere.breath.exclamation_count,
+                "question_count": atmosphere.breath.question_count,
+                "ellipsis_count": atmosphere.breath.ellipsis_count,
+                "pace_label": atmosphere.breath.pace_label,
+                "syllable_profile": atmosphere.breath.syllable_profile,
+                "enjambments": [
+                    {
+                        "from_verse": enj.from_verse,
+                        "to_verse": enj.to_verse,
+                        "from_line": enj.from_line,
+                        "to_line": enj.to_line,
+                        "excerpt": enj.excerpt,
+                        "spans": [
+                            {
+                                "line_number": sp.line_number,
+                                "start": sp.start,
+                                "end": sp.end,
+                            }
+                            for sp in enj.spans
+                        ],
+                    }
+                    for enj in atmosphere.breath.enjambments
+                ],
+            },
+            "voice": {
+                "stance_label": atmosphere.voice.stance_label,
+                "first_person": atmosphere.voice.first_person,
+                "second_person": atmosphere.voice.second_person,
+                "third_person": atmosphere.voice.third_person,
+                "dominant_tenses": atmosphere.voice.dominant_tenses,
+                "style_label": atmosphere.voice.style_label,
+                "verb_ratio": atmosphere.voice.verb_ratio,
+                "adj_ratio": atmosphere.voice.adj_ratio,
+            },
         },
     }
 

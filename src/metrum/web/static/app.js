@@ -109,6 +109,17 @@
   const formCard = document.getElementById("form-card");
   const figuresCard = document.getElementById("figures-card");
   const lexicalCard = document.getElementById("lexical-card");
+  const atmosphereCard = document.getElementById("atmosphere-card");
+  const atmoDominantBadge = document.getElementById("atmo-dominant-badge");
+  const atmoSummary = document.getElementById("atmo-summary");
+  const atmoEmotions = document.getElementById("atmo-emotions");
+  const atmoProgression = document.getElementById("atmo-progression");
+  const atmoSoundSense = document.getElementById("atmo-sound-sense");
+  const atmoGauges = document.getElementById("atmo-gauges");
+  const atmoSoundChips = document.getElementById("atmo-sound-chips");
+  const atmoSoundHighlights = document.getElementById("atmo-sound-highlights");
+  const atmoEnjambments = document.getElementById("atmo-enjambments");
+  const atmoVoiceChips = document.getElementById("atmo-voice-chips");
   const tabButtons = document.querySelectorAll("#analysis-tabs [data-tab]");
   const tabFormBtn = document.getElementById("tab-form-btn");
 
@@ -537,6 +548,7 @@
     formCard.classList.toggle("hidden", tab !== "form");
     figuresCard.classList.toggle("hidden", tab !== "figures");
     lexicalCard.classList.toggle("hidden", tab !== "lexical");
+    atmosphereCard.classList.toggle("hidden", tab !== "atmosphere");
   }
 
   function syncMeterSelectForForm() {
@@ -1635,6 +1647,298 @@
     });
   }
 
+  function fluidGaugeHint(label) {
+    if (label === "Fluide") return "Doux, coulant, berçant à l'oreille.";
+    if (label === "Percussif") return "Sec, vif ou heurté (marque la tension ou l'élan).";
+    return "Mélange équilibré de consonnes douces et sèches.";
+  }
+
+  function vowelGaugeHint(label) {
+    if (label === "Clair") return "Voyelles aiguës : rendu léger, vif ou lumineux.";
+    if (label === "Grave") return "Voyelles sombres : rendu ample, lent ou solennel.";
+    return "Timbre nuancé entre clarté et gravité.";
+  }
+
+  function paceGaugeHint(label) {
+    if (label === "Suspendu / fluide") return "Phrases qui débordent du vers : effet d'élan ou de trouble.";
+    if (label === "Heurté / expressif") return "Ponctuation expressive marquée (!, ?, …).";
+    return "Phrases posées au rythme régulier des fins de vers.";
+  }
+
+  function renderAtmosphere(atmo) {
+    if (!atmosphereCard) return;
+    if (!atmo || !atmo.summary) {
+      atmoDominantBadge.textContent = "—";
+      atmoSummary.textContent =
+        "Écrivez quelques vers pour révéler l'atmosphère du poème.";
+      atmoEmotions.innerHTML = "";
+      atmoProgression.innerHTML = "";
+      atmoProgression.classList.add("hidden");
+      atmoSoundSense.innerHTML = "";
+      atmoSoundSense.classList.add("hidden");
+      atmoGauges.innerHTML = "";
+      atmoSoundChips.innerHTML = "";
+      atmoSoundHighlights.innerHTML = "";
+      atmoEnjambments.innerHTML = "";
+      atmoVoiceChips.innerHTML = "";
+      return;
+    }
+
+    atmoDominantBadge.textContent = atmo.dominant_emotion || "Neutre";
+    atmoSummary.textContent = atmo.summary;
+
+    const emotions = atmo.emotions || [];
+    if (!emotions.length) {
+      atmoEmotions.innerHTML =
+        '<p class="empty-note">Aucune coloration émotionnelle marquée.</p>';
+    } else {
+      atmoEmotions.innerHTML = emotions
+        .map((emo, idx) => {
+          const key = `emo:${emo.key}`;
+          const isLocked = state.lockedFigureKey === key;
+          const pct = Math.round(emo.share || 0);
+          return (
+            `<button type="button" class="atmo-emo-row${isLocked ? " active" : ""}"` +
+            ` data-emo-idx="${idx}" data-emo-key="${escapeHtml(key)}"` +
+            ` title="Mots : ${escapeHtml((emo.words || []).join(", "))}">` +
+            `<span class="atmo-emo-label">${escapeHtml(emo.label)}</span>` +
+            `<span class="atmo-emo-track"><span class="atmo-emo-fill" style="width:${Math.max(4, pct)}%;background:${emo.color};"></span></span>` +
+            `<span class="atmo-emo-pct">${pct}%</span>` +
+            `</button>`
+          );
+        })
+        .join("");
+
+      atmoEmotions.querySelectorAll("[data-emo-idx]").forEach((btn) => {
+        const emo = emotions[Number(btn.dataset.emoIdx)];
+        const key = btn.dataset.emoKey;
+        if (!emo) return;
+        btn.addEventListener("mouseenter", () => {
+          state.hoverFigure = {
+            lineNumbers: emo.line_numbers || [],
+            spans: emo.spans || [],
+            category: "imagery",
+          };
+          updateFigureHighlight();
+        });
+        btn.addEventListener("mouseleave", () => {
+          state.hoverFigure = null;
+          updateFigureHighlight();
+        });
+        btn.addEventListener("click", () => {
+          if (state.lockedFigureKey === key) {
+            state.lockedFigureKey = null;
+            state.lockedFigure = null;
+          } else {
+            state.lockedFigureKey = key;
+            state.lockedFigure = {
+              lineNumbers: emo.line_numbers || [],
+              spans: emo.spans || [],
+              category: "imagery",
+            };
+          }
+          atmoEmotions.querySelectorAll(".atmo-emo-row").forEach((el) => {
+            el.classList.toggle("active", el.dataset.emoKey === state.lockedFigureKey);
+          });
+          updateFigureHighlight();
+        });
+      });
+    }
+
+    const progression = atmo.stanza_progression || [];
+    if (progression.length >= 2) {
+      atmoProgression.classList.remove("hidden");
+      atmoProgression.innerHTML = progression
+        .map((st, idx) => {
+          const borderStyle = st.color
+            ? ` style="border-left-color:${st.color};"`
+            : "";
+          const emoText = (st.emotions || ["Neutre"]).join(" · ");
+          const wordsHtml =
+            st.words && st.words.length
+              ? `<span class="atmo-stanza-words">${escapeHtml(st.words.join(", "))}</span>`
+              : "";
+          return (
+            `<button type="button" class="atmo-stanza-row" data-stanza-prog-idx="${idx}"${borderStyle}>` +
+            `<div class="atmo-stanza-head">` +
+            `<span class="atmo-stanza-title">Strophe ${st.stanza_index}</span>` +
+            `<span class="atmo-stanza-emo">${escapeHtml(emoText)}</span>` +
+            `</div>` +
+            `${wordsHtml}` +
+            `</button>`
+          );
+        })
+        .join("");
+
+      atmoProgression
+        .querySelectorAll("[data-stanza-prog-idx]")
+        .forEach((btn) => {
+          const st = progression[Number(btn.dataset.stanzaProgIdx)];
+          if (!st) return;
+          btn.addEventListener("mouseenter", () => {
+            state.hoverFigure = {
+              lineNumbers: st.line_numbers || [],
+              spans: st.spans || [],
+              category: "imagery",
+            };
+            updateFigureHighlight();
+          });
+          btn.addEventListener("mouseleave", () => {
+            state.hoverFigure = null;
+            updateFigureHighlight();
+          });
+          btn.addEventListener("click", () => {
+            if (st.line_numbers && st.line_numbers.length) {
+              focusEditorLine(Math.min(...st.line_numbers));
+            }
+          });
+        });
+    } else {
+      atmoProgression.innerHTML = "";
+      atmoProgression.classList.add("hidden");
+    }
+
+    const ss = atmo.sound_sense;
+    if (ss && ss.detail) {
+      const statusCls =
+        ss.status === "aligned"
+          ? " is-aligned"
+          : ss.status === "contrast"
+            ? " is-contrast"
+            : "";
+      atmoSoundSense.className = `atmo-sound-sense${statusCls}`;
+      atmoSoundSense.innerHTML =
+        `<span class="atmo-ss-title">${escapeHtml(ss.title || "Son & sens")}</span>` +
+        `<span class="atmo-ss-detail">${escapeHtml(ss.detail)}</span>`;
+    } else {
+      atmoSoundSense.innerHTML = "";
+      atmoSoundSense.classList.add("hidden");
+    }
+
+    const mus = atmo.musicality || {};
+    const breath = atmo.breath || {};
+    const fluidPct = Math.round((mus.fluidity_balance ?? 0.5) * 100);
+    const vowelPct = Math.round((mus.vowel_darkness ?? 0.5) * 100);
+    const enjPct = Math.round(Math.min(1, (breath.enjambment_ratio || 0) * 1.4) * 100);
+    atmoGauges.innerHTML =
+      `<div class="atmo-gauge">` +
+      `<div class="atmo-gauge-labels"><span>Fluide (l, m, v)</span><strong>${escapeHtml(mus.fluid_label || "—")}</strong><span>Percussif (p, t, k)</span></div>` +
+      `<div class="atmo-gauge-track"><div class="atmo-gauge-center"></div><div class="atmo-gauge-dot" style="left:${fluidPct}%;"></div></div>` +
+      `<span class="atmo-gauge-hint">${escapeHtml(fluidGaugeHint(mus.fluid_label))}</span>` +
+      `</div>` +
+      `<div class="atmo-gauge">` +
+      `<div class="atmo-gauge-labels"><span>Clair (i, é, è)</span><strong>${escapeHtml(mus.vowel_label || "—")}</strong><span>Grave (o, ou, on)</span></div>` +
+      `<div class="atmo-gauge-track"><div class="atmo-gauge-center"></div><div class="atmo-gauge-dot" style="left:${vowelPct}%;"></div></div>` +
+      `<span class="atmo-gauge-hint">${escapeHtml(vowelGaugeHint(mus.vowel_label))}</span>` +
+      `</div>` +
+      `<div class="atmo-gauge">` +
+      `<div class="atmo-gauge-labels"><span>Vers clos</span><strong>${escapeHtml(breath.pace_label || "—")}</strong><span>Enjambements</span></div>` +
+      `<div class="atmo-gauge-track"><div class="atmo-gauge-center"></div><div class="atmo-gauge-dot" style="left:${enjPct}%;"></div></div>` +
+      `<span class="atmo-gauge-hint">${escapeHtml(paceGaugeHint(breath.pace_label))}</span>` +
+      `</div>`;
+
+    const nasalPct = Math.round((mus.nasal_density || 0) * 100);
+    const nasalLbl = (mus.nasal_label || "Modéré").toLowerCase();
+    const echoPct = Math.round((mus.echo_density || 0) * 100);
+    atmoSoundChips.innerHTML =
+      `<span class="atmo-chip" title="Moyenne française courante : ~15 %">Nasales <strong>${nasalPct}%</strong> · ${escapeHtml(nasalLbl)}</span>` +
+      `<span class="atmo-chip">Échos <strong>${escapeHtml(mus.echo_label || "Sobre")}</strong> (${echoPct}%)</span>`;
+
+    const highlights = mus.highlights || [];
+    if (!highlights.length) {
+      atmoSoundHighlights.innerHTML = "";
+    } else {
+      atmoSoundHighlights.innerHTML = highlights
+        .map(
+          (hl, idx) =>
+            `<button type="button" class="atmo-enj-btn" data-sound-hl-idx="${idx}">` +
+            `<span class="atmo-hl-tag">${escapeHtml(hl.label)}</span>` +
+            `<span class="atmo-enj-excerpt">${escapeHtml(hl.excerpt)}</span>` +
+            `<span>v. ${hl.verse_index}</span>` +
+            `</button>`
+        )
+        .join("");
+      atmoSoundHighlights
+        .querySelectorAll("[data-sound-hl-idx]")
+        .forEach((btn) => {
+          const hl = highlights[Number(btn.dataset.soundHlIdx)];
+          if (!hl) return;
+          btn.addEventListener("mouseenter", () => {
+            state.hoverFigure = {
+              lineNumbers: hl.line_number ? [hl.line_number] : [],
+              spans: [],
+              category: "sound",
+            };
+            updateFigureHighlight();
+          });
+          btn.addEventListener("mouseleave", () => {
+            state.hoverFigure = null;
+            updateFigureHighlight();
+          });
+          btn.addEventListener("click", () => {
+            if (hl.line_number) focusEditorLine(hl.line_number);
+          });
+        });
+    }
+
+    const enjs = breath.enjambments || [];
+    if (!enjs.length) {
+      atmoEnjambments.innerHTML = "";
+    } else {
+      atmoEnjambments.innerHTML = enjs
+        .slice(0, 6)
+        .map(
+          (enj, idx) =>
+            `<button type="button" class="atmo-enj-btn" data-enj-idx="${idx}">` +
+            `<span class="atmo-enj-excerpt">${escapeHtml(enj.excerpt)}</span>` +
+            `<span>v. ${enj.from_verse} → ${enj.to_verse}</span>` +
+            `</button>`
+        )
+        .join("");
+      atmoEnjambments.querySelectorAll("[data-enj-idx]").forEach((btn) => {
+        const enj = enjs[Number(btn.dataset.enjIdx)];
+        if (!enj) return;
+        const lines = [enj.from_line, enj.to_line].filter(Boolean);
+        btn.addEventListener("mouseenter", () => {
+          state.hoverFigure = {
+            lineNumbers: lines,
+            spans: enj.spans || [],
+            category: "repetition",
+          };
+          updateFigureHighlight();
+        });
+        btn.addEventListener("mouseleave", () => {
+          state.hoverFigure = null;
+          updateFigureHighlight();
+        });
+        btn.addEventListener("click", () => {
+          if (enj.from_line) focusEditorLine(enj.from_line);
+        });
+      });
+    }
+
+    const voice = atmo.voice || {};
+    const voiceChips = [
+      `<span class="atmo-chip">Voix <strong>${escapeHtml(voice.stance_label || "Impersonnel")}</strong></span>`,
+      `<span class="atmo-chip">Style <strong>${escapeHtml(voice.style_label || "Équilibré")}</strong></span>`,
+    ];
+    if (Array.isArray(voice.dominant_tenses) && voice.dominant_tenses.length) {
+      voiceChips.push(
+        `<span class="atmo-chip">Temps <strong>${escapeHtml(voice.dominant_tenses.join(" · "))}</strong></span>`
+      );
+    }
+    const exprParts = [];
+    if (breath.exclamation_count) exprParts.push(`${breath.exclamation_count} !`);
+    if (breath.question_count) exprParts.push(`${breath.question_count} ?`);
+    if (breath.ellipsis_count) exprParts.push(`${breath.ellipsis_count} …`);
+    if (exprParts.length) {
+      voiceChips.push(
+        `<span class="atmo-chip">Ponctuation <strong>${escapeHtml(exprParts.join(" · "))}</strong></span>`
+      );
+    }
+    atmoVoiceChips.innerHTML = voiceChips.join("");
+  }
+
   function renderAnalysis(data) {
     state.lastData = data;
     const validLabels = new Set(
@@ -1650,6 +1954,7 @@
     renderForm(data && data.form);
     renderFigures(data && data.figures);
     renderLexical(data && data.lexical);
+    renderAtmosphere(data && data.atmosphere);
     renderEditorTracks();
   }
 

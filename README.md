@@ -6,11 +6,12 @@ Atelier d'écriture et d'analyse de poésie française avec interface web locale
 
 ## Fonctionnalités
 
-**Analyse (4 onglets à droite)**
+**Analyse (5 onglets à droite)**
 - **Rimes** : schéma par strophe (`suivies`, `croisées`, `embrassées`, `monorimes`, `libre`), genre (`féminine` / `masculine`), richesse (`pauvre` / `suffisante` / `riche`), mode tolérant ou strict, surlignage interactif.
-- **Forme & métrique** : détection automatique du mètre et de la structure strophique, validation optionnelle d'objectifs (`haïku`, `tanka`, `sonnet`, `sonnet libre`, `quatrains`, `distiques`, mètre fixe ou isométrique).
-- **Figures de style** : détections exactes (répétitions, constructions, sonorités, comparaisons, antithèses) et pistes sémantiques vectorielles (`piste` : oxymores polaires, personnifications, métaphores `N de N`).
-- **Lexique** : comptages globaux (`tokens`, `mots`, `distincts`, `ponctuation`) et palmarès mots/lemmes.
+- **Forme & métrique** : détection automatique du mètre et de la structure strophique, validation optionnelle d'objectifs (`haïku`, `tanka`, `sonnet`, `sonnet libre`, `quatrains`, `distiques`, mètre fixe ou isométrique), hiatus, césures (`6 // 6`, `4 // 6`) et bascule diérèse / synérèse.
+- **Figures de style** : détections exactes (répétitions, constructions, sonorités, comparaisons, antithèses) et pistes sémantiques vectorielles (`piste` : oxymores polaires, personnifications, métaphores `N de N`, champs lexicaux saillants).
+- **Lexique** : comptages globaux (`tokens`, `mots`, `distincts`, `ponctuation`), champs lexicaux ouverts et palmarès mots/lemmes.
+- **Atmosphère** : lecture sensible V1.5 (émotions et progression par strophe, accord son & sens, musicalité phonétique avec vers marqués, souffle/enjambements, voix et temps).
 
 **Réécriture (outils séparés des onglets d'analyse)**
 - **Synonymes contextuels** (clic droit → *Synonymes*) : accord morphologique croisant Stanza et `Lexique383`, simulation du vers entier (élisions et rime recalculées), filtrage par nombre de syllabes et conservation de la rime.

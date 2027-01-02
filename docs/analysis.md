@@ -98,3 +98,13 @@ Dans l'interface, les pistes sémantiques portent un badge discret `piste` en po
 - `nb_punctuation`,
 - `word_freq` et `lemma_freq` (utilisés pour les barres *Top mots* et *Top lemmes*),
 - `lexical_fields` : **champs lexicaux ouverts** extraits par projection radiale sur les noms-concepts dominants de `Lexique383` (sans liste de thèmes figée), combinant embeddings Stanza centrés (anti-anisotropie), pont sémantique via `data/thes_fr.dat`, exclusion des antonymes et contrôle de cohésion interne paire-à-paire (`pairwise_cohesion`). Chaque groupe inclut ses `spans` pour le surlignage interactif dans l'éditeur.
+
+---
+
+## 5. Atmosphère & musicalité (`analysis/atmosphere.py`)
+
+Onglet de **lecture sensible V1.5**, 100 % local, traçable et interprétable (aucune note arbitraire sur 100) :
+- **Émotions & progression par strophe** : 10 registres poétiques (`Mélancolie`, `Nostalgie`, `Tendresse`, `Passion`, `Joie`, `Espoir`, `Sérénité`, `Émerveillement`, `Angoisse`, `Révolte`) alimentés par `emotion_seeds` de `data/semantic_seeds_fr.json` et les vecteurs Stanza centrés (sans mots-décors génériques, réservés aux champs lexicaux), avec prise en compte des **négations syntaxiques** (`ne… pas/plus/jamais`, `sans`, `ni`, y compris `xcomp`). Survoler une émotion surligne ses mots porteurs dans l'éditeur. S'il y a au moins 2 strophes, une **progression émotionnelle par strophe** remplace toute courbe abstraite.
+- **Musicalité & accord son/sens** : à partir des phonèmes `Lexique383`, calcule la balance **fluide ↔ percussif** (`l, m, n, v, z, ʒ` vs occlusives `p, t, k, b, d, g`), la couleur vocalique **clair ↔ grave**, la **densité nasale** (repère *peu nasal / modéré / très résonant*, moy. français ~15 %) et la **densité d'échos**. Un encart **Accord son & sens** explique si la matière sonore renforce ou contraste avec l'émotion dominante, et signale les **vers les plus marqués** (fluide, percussif, nasal) au survol/clic.
+- **Souffle & enjambements** : détecte les enjambements entre vers consécutifs sans ponctuation de pause (`depparse` `sent_id` et mots de liaison) et compte `!`, `?`, `…`.
+- **Voix & mouvement** : posture d'énonciation (`je → tu`, `je`, `tu / vous`, `nous`, `il / elle`), temps verbaux dominants (`feats` Stanza) et équilibre verbes / adjectifs.

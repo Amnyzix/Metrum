@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 
+from metrum.analysis.atmosphere import AtmosphereAnalysis, analyze_atmosphere
 from metrum.analysis.figures import FiguresAnalysis, analyze_figures
 from metrum.analysis.form import FormAnalysis, analyze_form
 from metrum.analysis.lexical import LexicalAnalysis, extract_lexical_fields
@@ -22,6 +23,7 @@ class PoemAnalysis:
     rhymes: RhymeAnalysis
     form: FormAnalysis
     figures: FiguresAnalysis
+    atmosphere: AtmosphereAnalysis
     verse_syllables: list[VerseSyllables]
 
 
@@ -77,11 +79,13 @@ def analyze_poem(
         tolerant=tolerant_rhymes,
         lexical_fields=lexical.lexical_fields,
     )
+    atmosphere = analyze_atmosphere(poem, rhymes, figures, verse_syllables)
     return PoemAnalysis(
         poem=poem,
         lexical=lexical,
         rhymes=rhymes,
         form=form,
         figures=figures,
+        atmosphere=atmosphere,
         verse_syllables=verse_syllables,
     )
