@@ -40,14 +40,19 @@ def test_index_serves_html():
     assert "atmosphere-card" in response.text
     assert 'data-tab="synonyms"' not in response.text
     assert 'data-tab="rhyme-dict"' not in response.text
+    assert "rewrite-menu-btn" in response.text
+    assert "rewrite-popover" in response.text
+    assert "settings-btn" in response.text
+    assert "settings-popover" in response.text
+    assert "toggle-ipa" in response.text
     assert "open-synonyms-btn" in response.text
     assert "open-antonyms-btn" in response.text
     assert "open-lexical-field-btn" in response.text
     assert "open-rhyme-dict-btn" in response.text
-    assert ">\n          Synonymes\n        </button>" in response.text
-    assert ">\n          Antonymes\n        </button>" in response.text
-    assert ">\n          Champ lexical\n        </button>" in response.text
-    assert ">\n          Rimes\n        </button>" in response.text
+    assert "Synonymes" in response.text
+    assert "Antonymes" in response.text
+    assert "Champ lexical" in response.text
+    assert "Rimes" in response.text
     assert "Rimeur" not in response.text
     assert "Synonymes…" not in response.text
     assert "Trouver des rimes" not in response.text

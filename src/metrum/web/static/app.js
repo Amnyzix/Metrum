@@ -167,6 +167,12 @@
   const ctxDieresisBtn = document.getElementById("ctx-dieresis-btn");
   const ctxDefinitionBtn = document.getElementById("ctx-definition-btn");
 
+  const rewriteMenuBtn = document.getElementById("rewrite-menu-btn");
+  const rewriteMenuLabel = document.getElementById("rewrite-menu-label");
+  const rewritePopover = document.getElementById("rewrite-popover");
+  const settingsBtn = document.getElementById("settings-btn");
+  const settingsPopover = document.getElementById("settings-popover");
+
   const openSynonymsBtn = document.getElementById("open-synonyms-btn");
   const openAntonymsBtn = document.getElementById("open-antonyms-btn");
   const openLexicalFieldBtn = document.getElementById("open-lexical-field-btn");
@@ -2104,6 +2110,59 @@
     };
   }
 
+  function closeRewritePopover() {
+    if (!rewritePopover || !rewriteMenuBtn) return;
+    rewritePopover.classList.add("hidden");
+    rewriteMenuBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function openRewritePopover() {
+    if (!rewritePopover || !rewriteMenuBtn) return;
+    closeSettingsPopover();
+    hideContextMenu();
+    rewritePopover.classList.remove("hidden");
+    rewriteMenuBtn.setAttribute("aria-expanded", "true");
+  }
+
+  function toggleRewritePopover() {
+    if (!rewritePopover) return;
+    if (rewritePopover.classList.contains("hidden")) {
+      openRewritePopover();
+    } else {
+      closeRewritePopover();
+    }
+  }
+
+  function closeSettingsPopover() {
+    if (!settingsPopover || !settingsBtn) return;
+    settingsPopover.classList.add("hidden");
+    settingsBtn.setAttribute("aria-expanded", "false");
+    settingsBtn.classList.remove("is-open");
+  }
+
+  function openSettingsPopover() {
+    if (!settingsPopover || !settingsBtn) return;
+    closeRewritePopover();
+    hideContextMenu();
+    settingsPopover.classList.remove("hidden");
+    settingsBtn.setAttribute("aria-expanded", "true");
+    settingsBtn.classList.add("is-open");
+  }
+
+  function toggleSettingsPopover() {
+    if (!settingsPopover) return;
+    if (settingsPopover.classList.contains("hidden")) {
+      openSettingsPopover();
+    } else {
+      closeSettingsPopover();
+    }
+  }
+
+  function closeHeaderPopovers() {
+    closeRewritePopover();
+    closeSettingsPopover();
+  }
+
   function setRightPanelMode(mode) {
     state.rightPanelMode = mode;
     state.rewriteMode = mode === "synonyms" && state.synMode === "context";
@@ -2126,6 +2185,16 @@
     const dictOpen = mode === "rhyme-dict";
     openRhymeDictBtn.classList.toggle("active", dictOpen);
     openRhymeDictBtn.setAttribute("aria-pressed", String(dictOpen));
+
+    if (rewriteMenuBtn && rewriteMenuLabel) {
+      let label = "Réécriture";
+      if (synOpen) label = "Synonymes";
+      else if (antOpen) label = "Antonymes";
+      else if (lfOpen) label = "Champ lexical";
+      else if (dictOpen) label = "Rimes";
+      rewriteMenuLabel.textContent = label;
+      rewriteMenuBtn.classList.toggle("active", mode !== "analysis");
+    }
   }
 
   function applySynonymsPanelMode(synMode) {
@@ -3071,6 +3140,7 @@
   });
 
   function handleHeaderLexicalToolClick(relation) {
+    closeRewritePopover();
     if (
       state.rightPanelMode === "synonyms" &&
       state.synMode === "free" &&
@@ -3081,6 +3151,14 @@
       openFreeSynonymsPanel(relation);
     }
   }
+
+  rewriteMenuBtn.addEventListener("click", () => {
+    toggleRewritePopover();
+  });
+
+  settingsBtn.addEventListener("click", () => {
+    toggleSettingsPopover();
+  });
 
   openSynonymsBtn.addEventListener("click", () => {
     handleHeaderLexicalToolClick("synonyms");
@@ -3127,6 +3205,7 @@
   });
 
   openRhymeDictBtn.addEventListener("click", () => {
+    closeRewritePopover();
     if (state.rightPanelMode === "rhyme-dict") {
       closeRhymeDictPanel();
     } else {
@@ -3203,6 +3282,20 @@
   });
 
   document.addEventListener("click", (event) => {
+    if (
+      !rewritePopover.classList.contains("hidden") &&
+      !rewritePopover.contains(event.target) &&
+      !rewriteMenuBtn.contains(event.target)
+    ) {
+      closeRewritePopover();
+    }
+    if (
+      !settingsPopover.classList.contains("hidden") &&
+      !settingsPopover.contains(event.target) &&
+      !settingsBtn.contains(event.target)
+    ) {
+      closeSettingsPopover();
+    }
     if (!contextMenu.classList.contains("hidden") && !contextMenu.contains(event.target)) {
       hideContextMenu();
     }
@@ -3222,6 +3315,10 @@
       hideDefPopoverImmediate();
     } else if (!contextMenu.classList.contains("hidden")) {
       hideContextMenu();
+    } else if (!settingsPopover.classList.contains("hidden")) {
+      closeSettingsPopover();
+    } else if (!rewritePopover.classList.contains("hidden")) {
+      closeRewritePopover();
     } else if (state.rightPanelMode === "synonyms") {
       closeSynonymsPanel();
     } else if (state.rightPanelMode === "rhyme-dict") {
@@ -3232,6 +3329,7 @@
   window.addEventListener("resize", () => {
     hideContextMenu();
     hideDefPopoverImmediate();
+    closeHeaderPopovers();
     const lineCount = Math.max(1, poemInput.value.split("\n").length);
     updateEditorSize(lineCount);
   });
@@ -3309,6 +3407,7 @@
     state.showIpa = !state.showIpa;
     toggleIpaBtn.classList.toggle("active", state.showIpa);
     toggleIpaBtn.setAttribute("aria-pressed", String(state.showIpa));
+    toggleIpaBtn.setAttribute("aria-checked", String(state.showIpa));
     editorFrame.classList.toggle("show-ipa", state.showIpa);
     renderEditorTracks();
   });
@@ -3317,6 +3416,7 @@
     titleInput.value = "";
     poemInput.value = "";
     hideContextMenu();
+    closeHeaderPopovers();
     if (state.rewriteMode) {
       closeSynonymsPanel();
     }

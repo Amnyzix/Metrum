@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>metrum</title>
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <header class="app-header">
@@ -14,105 +14,215 @@
       </div>
 
       <div class="header-controls">
-        <div class="control-field">
-          <span class="control-label">Syllabes</span>
-          <div class="segmented" role="group" aria-label="Mode de comptage des syllabes">
-            <button
-              type="button"
-              class="seg-option active"
-              data-syll-mode="metric"
-              aria-pressed="true"
-              title="Poésie classique : le « e » muet compte devant une consonne"
+        <div class="header-dropdown">
+          <button
+            type="button"
+            class="pill pill-dropdown"
+            id="rewrite-menu-btn"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="rewrite-popover"
+            title="Ouvrir un outil de réécriture"
+          >
+            <span id="rewrite-menu-label">Réécriture</span>
+            <svg
+              class="pill-caret"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
             >
-              Métrique
-            </button>
+              <path
+                d="M3 4.5L6 7.5L9 4.5"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div
+            class="header-popover rewrite-popover hidden"
+            id="rewrite-popover"
+            role="menu"
+            aria-label="Outils de réécriture"
+          >
             <button
               type="button"
-              class="seg-option"
-              data-syll-mode="oral"
+              class="popover-menu-item"
+              id="open-synonyms-btn"
+              role="menuitem"
               aria-pressed="false"
-              title="Prononciation parlée courante"
+              title="Ouvrir la recherche de synonymes"
             >
-              Oral
+              <span class="popover-item-text">
+                <span class="popover-item-title">Synonymes</span>
+                <span class="popover-item-desc">Remplacer ou nuancer un mot</span>
+              </span>
+              <span class="popover-item-check" aria-hidden="true">✓</span>
+            </button>
+
+            <button
+              type="button"
+              class="popover-menu-item"
+              id="open-antonyms-btn"
+              role="menuitem"
+              aria-pressed="false"
+              title="Ouvrir la recherche d'antonymes"
+            >
+              <span class="popover-item-text">
+                <span class="popover-item-title">Antonymes</span>
+                <span class="popover-item-desc">Trouver un contraire</span>
+              </span>
+              <span class="popover-item-check" aria-hidden="true">✓</span>
+            </button>
+
+            <button
+              type="button"
+              class="popover-menu-item"
+              id="open-lexical-field-btn"
+              role="menuitem"
+              aria-pressed="false"
+              title="Ouvrir la recherche par champ lexical"
+            >
+              <span class="popover-item-text">
+                <span class="popover-item-title">Champ lexical</span>
+                <span class="popover-item-desc">Explorer les mots associés</span>
+              </span>
+              <span class="popover-item-check" aria-hidden="true">✓</span>
+            </button>
+
+            <button
+              type="button"
+              class="popover-menu-item"
+              id="open-rhyme-dict-btn"
+              role="menuitem"
+              aria-pressed="false"
+              title="Ouvrir le dictionnaire de rimes"
+            >
+              <span class="popover-item-text">
+                <span class="popover-item-title">Rimes</span>
+                <span class="popover-item-desc">Chercher par son ou suffixe</span>
+              </span>
+              <span class="popover-item-check" aria-hidden="true">✓</span>
             </button>
           </div>
         </div>
 
-        <div class="control-field">
-          <span class="control-label">Rimes</span>
-          <div class="segmented" role="group" aria-label="Tolérance des rimes">
-            <button
-              type="button"
-              class="seg-option active"
-              data-tolerant="true"
-              aria-pressed="true"
-              title="Accepte les sons proches (é/è, o/ô, in/un)"
+        <div class="header-dropdown">
+          <button
+            type="button"
+            class="pill pill-icon"
+            id="settings-btn"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="settings-popover"
+            title="Réglages de syllabes, rimes et affichage API"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
             >
-              Tolérantes
-            </button>
-            <button
-              type="button"
-              class="seg-option"
-              data-tolerant="false"
-              aria-pressed="false"
-              title="Exige exactement le même son phonétique"
-            >
-              Strictes
-            </button>
+              <path
+                d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5"
+                stroke="currentColor"
+                stroke-width="1.3"
+                stroke-linecap="round"
+              />
+              <circle cx="5.5" cy="4.5" r="1.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.3" />
+              <circle cx="10.5" cy="8" r="1.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.3" />
+              <circle cx="6.5" cy="11.5" r="1.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.3" />
+            </svg>
+            <span>Réglages</span>
+          </button>
+
+          <div
+            class="header-popover settings-popover hidden"
+            id="settings-popover"
+            role="dialog"
+            aria-label="Réglages d'analyse"
+          >
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-title">Syllabes</span>
+                <span class="settings-row-desc">Règles classiques (« e » muet) ou prononciation courante</span>
+              </div>
+              <div class="segmented" role="group" aria-label="Mode de comptage des syllabes">
+                <button
+                  type="button"
+                  class="seg-option active"
+                  data-syll-mode="metric"
+                  aria-pressed="true"
+                  title="Poésie classique : le « e » muet compte devant une consonne"
+                >
+                  Métrique
+                </button>
+                <button
+                  type="button"
+                  class="seg-option"
+                  data-syll-mode="oral"
+                  aria-pressed="false"
+                  title="Prononciation parlée courante"
+                >
+                  Oral
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-title">Rimes</span>
+                <span class="settings-row-desc">Sons proches (é/è, o/ô, in/un) ou exactitude stricte</span>
+              </div>
+              <div class="segmented" role="group" aria-label="Tolérance des rimes">
+                <button
+                  type="button"
+                  class="seg-option active"
+                  data-tolerant="true"
+                  aria-pressed="true"
+                  title="Accepte les sons proches (é/è, o/ô, in/un)"
+                >
+                  Tolérantes
+                </button>
+                <button
+                  type="button"
+                  class="seg-option"
+                  data-tolerant="false"
+                  aria-pressed="false"
+                  title="Exige exactement le même son phonétique"
+                >
+                  Strictes
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-row settings-row-inline">
+              <div class="settings-row-info">
+                <span class="settings-row-title">API sous les vers</span>
+                <span class="settings-row-desc">Transcription phonétique dans l'éditeur</span>
+              </div>
+              <button
+                type="button"
+                class="verso-switch active"
+                id="toggle-ipa"
+                role="switch"
+                aria-checked="true"
+                aria-pressed="true"
+                aria-label="Afficher l'API sous les vers"
+                title="Afficher ou masquer la transcription phonétique API sous chaque vers dans l'éditeur"
+              >
+                <span class="verso-switch-thumb"></span>
+              </button>
+            </div>
           </div>
         </div>
 
         <span class="control-sep" aria-hidden="true"></span>
-
-        <button
-          type="button"
-          class="pill active"
-          id="toggle-ipa"
-          aria-pressed="true"
-          title="Afficher ou masquer la transcription phonétique API sous chaque vers dans l'éditeur"
-        >
-          API sous les vers
-        </button>
-
-        <button
-          type="button"
-          class="pill"
-          id="open-synonyms-btn"
-          aria-pressed="false"
-          title="Ouvrir la recherche de synonymes"
-        >
-          Synonymes
-        </button>
-
-        <button
-          type="button"
-          class="pill"
-          id="open-antonyms-btn"
-          aria-pressed="false"
-          title="Ouvrir la recherche d'antonymes"
-        >
-          Antonymes
-        </button>
-
-        <button
-          type="button"
-          class="pill"
-          id="open-lexical-field-btn"
-          aria-pressed="false"
-          title="Ouvrir la recherche par champ lexical"
-        >
-          Champ lexical
-        </button>
-
-        <button
-          type="button"
-          class="pill"
-          id="open-rhyme-dict-btn"
-          aria-pressed="false"
-          title="Ouvrir le dictionnaire de rimes"
-        >
-          Rimes
-        </button>
 
         <button type="button" class="pill pill-ghost" id="clear-btn">Effacer</button>
       </div>
@@ -528,6 +638,6 @@
     aria-hidden="true"
   ></div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>
