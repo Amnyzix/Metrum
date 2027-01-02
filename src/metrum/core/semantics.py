@@ -228,3 +228,301 @@ def is_metaphoric_n_de_n(head_noun: Token, mod_noun: Token) -> bool:
         and mod_nat >= 0.60
         and (mod_nat - mod_mat) >= 0.12
     )
+
+
+def _cgram_to_fr_pos(cgram: str) -> str:
+    base = cgram.split(":")[0]
+    if base == "NOM":
+        return "nom"
+    if base == "ADJ":
+        return "adjectif"
+    if base in ("VER", "AUX"):
+        return "verbe"
+    if base == "ADV":
+        return "adverbe"
+    return "autre"
+
+
+@lru_cache(maxsize=1)
+def _get_lexical_vocab_index() -> tuple[
+    np.ndarray, list[tuple[str, str, str, int, float]]
+]:
+    """Construit la matrice L2-normalisée des lemmes lexicaux de ``Lexique383``."""
+    from metrum.core.phonetics import _item_freq, get_lexique
+
+    emb_norm, word_to_id = _load_embedding_space()
+    lex = get_lexique().lexique
+
+    best_by_key: dict[
+        tuple[str, str], tuple[str, str, str, int, float, int]
+    ] = {}
+    for ortho, entry in lex.items():
+        if len(ortho) < 3 or " " in ortho:
+            continue
+        vec_idx = word_to_id.get(ortho.lower())
+        if vec_idx is None:
+            continue
+        items = entry if isinstance(entry, list) else [entry]
+        for it in items:
+            if not it.phon or it.ortho != it.lemme:
+                continue
+            base = it.cgram.split(":")[0]
+            if base not in ("NOM", "ADJ", "VER", "ADV"):
+                continue
+            freq = _item_freq(it)
+            if freq < 1.5:
+                continue
+            pos_label = _cgram_to_fr_pos(it.cgram)
+            key = (it.ortho.lower(), pos_label)
+            prev = best_by_key.get(key)
+            if prev is None or freq > prev[4]:
+                best_by_key[key] = (
+                    it.ortho,
+                    pos_label,
+                    it.phon,
+                    int(it.nbsyll or 0),
+                    freq,
+                    vec_idx,
+                )
+
+    entries: list[tuple[str, str, str, int, float]] = []
+    vec_ids: list[int] = []
+    for word, pos_label, phon, nb_syll, freq, vec_idx in best_by_key.values():
+        entries.append((word, pos_label, phon, nb_syll, freq))
+        vec_ids.append(vec_idx)
+
+    if not vec_ids:
+        return np.empty((0, emb_norm.shape[1]), dtype=np.float32), []
+    return emb_norm[vec_ids], entries
+
+
+_CONCEPT_STOP_LEMMAS: frozenset[str] = frozenset(
+    {
+        "chose",
+        "fait",
+        "fois",
+        "part",
+        "cas",
+        "point",
+        "coup",
+        "sorte",
+        "genre",
+        "type",
+        "fond",
+        "bout",
+        "côté",
+        "reste",
+        "suite",
+        "fin",
+        "manière",
+        "façon",
+        "raison",
+        "cause",
+        "effet",
+        "place",
+        "état",
+        "sujet",
+        "question",
+        "problème",
+        "compte",
+        "tour",
+        "plan",
+        "rapport",
+        "partie",
+        "groupe",
+        "nombre",
+        "truc",
+        "machin",
+        "espèce",
+        "ensemble",
+        "chef",
+        "modèle",
+        "moyen",
+        "sens",
+        "forme",
+        "objet",
+        "terme",
+    }
+)
+
+
+@lru_cache(maxsize=1)
+def _get_lexical_mean_vector() -> np.ndarray:
+    """Moyenne des vecteurs L2-normalisés des lemmes lexicaux de ``Lexique383``."""
+    mat, _ = _get_lexical_vocab_index()
+    if mat.shape[0] == 0:
+        emb_norm, _ = _load_embedding_space()
+        return np.zeros((emb_norm.shape[1],), dtype=np.float32)
+    return mat.mean(axis=0).astype(np.float32)
+
+
+def centered_word_vector(word: str) -> np.ndarray | None:
+    """Retourne le vecteur centré (anti-anisotropie) et L2-normalisé d'un mot."""
+    vec = _word_vector(word)
+    if vec is None:
+        return None
+    centered = vec - _get_lexical_mean_vector()
+    norm = float(np.linalg.norm(centered))
+    if norm <= 0.0:
+        return None
+    return (centered / norm).astype(np.float32)
+
+
+@lru_cache(maxsize=1)
+def get_concept_nouns_index() -> tuple[np.ndarray, list[tuple[str, float]]]:
+    """Index des noms communs dominants de ``Lexique383`` (vecteurs centrés L2).
+
+    Sert de référentiel ouvert pour nommer et ancrer les champs lexicaux sans
+    liste de thèmes figée.
+    """
+    from metrum.core.phonetics import _item_freq, get_lexique
+
+    emb_norm, word_to_id = _load_embedding_space()
+    mean_vec = _get_lexical_mean_vector()
+    lex = get_lexique().lexique
+
+    pos_freqs: dict[str, dict[str, float]] = {}
+    nom_info: dict[str, tuple[str, float, int]] = {}
+
+    for ortho, entry in lex.items():
+        if len(ortho) < 3 or " " in ortho:
+            continue
+        low = ortho.lower()
+        vec_idx = word_to_id.get(low)
+        if vec_idx is None:
+            continue
+        items = entry if isinstance(entry, list) else [entry]
+        for it in items:
+            if not it.phon or it.ortho != it.lemme:
+                continue
+            base = it.cgram.split(":")[0]
+            freq = _item_freq(it)
+            pf = pos_freqs.setdefault(low, {})
+            if freq > pf.get(base, 0.0):
+                pf[base] = freq
+            if base == "NOM" and freq >= 20.0:
+                prev = nom_info.get(low)
+                if prev is None or freq > prev[1]:
+                    nom_info[low] = (it.ortho, freq, vec_idx)
+
+    entries: list[tuple[str, float]] = []
+    vecs: list[np.ndarray] = []
+    for low, (ortho, freq, vec_idx) in nom_info.items():
+        if low in _CONCEPT_STOP_LEMMAS:
+            continue
+        pf = pos_freqs[low]
+        nom_freq = pf.get("NOM", 0.0)
+        other_max = max((f for p, f in pf.items() if p != "NOM"), default=0.0)
+        if nom_freq < other_max:
+            continue
+        centered = emb_norm[vec_idx] - mean_vec
+        norm = float(np.linalg.norm(centered))
+        if norm <= 0.0:
+            continue
+        entries.append((ortho, freq))
+        vecs.append((centered / norm).astype(np.float32))
+
+    if not vecs:
+        return np.empty((0, emb_norm.shape[1]), dtype=np.float32), []
+    return np.stack(vecs), entries
+
+
+def find_nearest_lexical_words(
+    query: str,
+    *,
+    top_k: int = 150,
+    min_sim: float = 0.40,
+    exclude_words: set[str] | None = None,
+) -> list[tuple[str, str, str, int, float, float]]:
+    """Retourne les plus proches voisins lexicaux (cosinus) dans ``Lexique383``."""
+    lowered = query.strip().lower()
+    if not lowered:
+        return []
+    vec = _word_vector(lowered)
+    if vec is None:
+        return []
+
+    mat, entries = _get_lexical_vocab_index()
+    if mat.shape[0] == 0:
+        return []
+
+    excluded = {w.lower() for w in (exclude_words or set())}
+    excluded.add(lowered)
+
+    sims = mat @ vec
+    order = np.argsort(-sims)
+    results: list[tuple[str, str, str, int, float, float]] = []
+    seen_words: set[tuple[str, str]] = set()
+    for idx in order:
+        sim = float(sims[idx])
+        if sim < min_sim:
+            break
+        word, pos_label, phon, nb_syll, freq = entries[int(idx)]
+        wl = word.lower()
+        if wl in excluded or (wl, pos_label) in seen_words:
+            continue
+        seen_words.add((wl, pos_label))
+        results.append((word, pos_label, phon, nb_syll, freq, round(sim, 4)))
+        if len(results) >= top_k:
+            break
+    return results
+
+
+def find_polar_opposite_words(
+    query: str,
+    *,
+    pos_filter: str | None = None,
+    top_k: int = 40,
+) -> list[tuple[str, str, str, int, float, float]]:
+    """Trouve des opposés sur l'axe polaire dominant de ``query``."""
+    lowered = query.strip().lower()
+    if not lowered:
+        return []
+    vec = _word_vector(lowered)
+    if vec is None:
+        return []
+
+    best_axis: tuple[np.ndarray, np.ndarray, float] | None = None
+    for pos_c, neg_c in _get_polar_centroids().values():
+        sp, sn = float(vec @ pos_c), float(vec @ neg_c)
+        margin = sp - sn
+        if abs(margin) < 0.12 or max(sp, sn) < 0.52:
+            continue
+        if best_axis is None or abs(margin) > best_axis[2]:
+            if margin > 0:
+                best_axis = (neg_c, pos_c, abs(margin))
+            else:
+                best_axis = (pos_c, neg_c, abs(margin))
+
+    if best_axis is None:
+        return []
+
+    opp_c, same_c, _ = best_axis
+    mat, entries = _get_lexical_vocab_index()
+    if mat.shape[0] == 0:
+        return []
+
+    opp_sims = mat @ opp_c
+    same_sims = mat @ same_c
+    margins = opp_sims - same_sims
+    scores = margins + 0.5 * opp_sims
+    order = np.argsort(-scores)
+
+    results: list[tuple[str, str, str, int, float, float]] = []
+    for idx in order:
+        i = int(idx)
+        opp_s = float(opp_sims[i])
+        marg = float(margins[i])
+        if opp_s < 0.55 or marg < 0.14:
+            continue
+        word, pos_label, phon, nb_syll, freq = entries[i]
+        if word.lower() == lowered:
+            continue
+        if pos_filter and pos_filter != "all" and pos_label != pos_filter:
+            continue
+        results.append(
+            (word, pos_label, phon, nb_syll, freq, round(float(scores[i]), 4))
+        )
+        if len(results) >= top_k:
+            break
+    return results

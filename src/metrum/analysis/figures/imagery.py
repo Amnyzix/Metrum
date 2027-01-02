@@ -12,7 +12,7 @@ from metrum.analysis.figures.syntax import (
     token_lemma,
     verse_words,
 )
-from metrum.core.models import GrammaticalCategory, Stanza, Token, Verse
+from metrum.core.models import GrammaticalCategory, Poem, Stanza, Token, Verse
 from metrum.core.semantics import (
     check_polar_opposition,
     get_human_body_parts,
@@ -427,4 +427,57 @@ def detect_metaphors(
                     spans=spans_for_tokens([(head_v, head_t), (mod_v, mod_t)], t_spans),
                 )
             )
+    return figures
+
+
+def detect_lexical_field_figures(
+    poem: Poem,
+    lexical_fields: list | None = None,
+) -> list[StyleFigure]:
+    """Transcrit les champs lexicaux saillants (isotopies) en pistes de figure."""
+    if lexical_fields is None:
+        from metrum.analysis.lexical import extract_lexical_fields
+
+        lexical_fields = extract_lexical_fields(poem)
+
+    figures: list[StyleFigure] = []
+    for field in lexical_fields:
+        if (
+            len(field.lemmas) < 3
+            or field.noun_count < 2
+            or field.cohesion < 0.48
+            or field.pairwise_cohesion < 0.24
+        ):
+            continue
+
+        nb_terms = len(field.lemmas)
+        nb_stanzas = len(field.stanza_indexes)
+        if nb_stanzas == 1:
+            desc = (
+                f"Champ lexical autour de « {field.label} » dans la strophe "
+                f"{field.stanza_indexes[0]} ({nb_terms} termes)."
+            )
+            stanza_idx: int | None = field.stanza_indexes[0]
+        else:
+            desc = (
+                f"Champ lexical filé autour de « {field.label} » sur "
+                f"{nb_stanzas} strophes ({nb_terms} termes)."
+            )
+            stanza_idx = None
+
+        figures.append(
+            StyleFigure(
+                figure_type="lexical_field",
+                label="Champ lexical",
+                category=FigureCategory.IMAGERY,
+                description=desc,
+                excerpt=", ".join(field.words[:6]),
+                verse_indexes=list(field.verse_indexes),
+                line_numbers=list(field.line_numbers),
+                stanza_index=stanza_idx,
+                confidence="semantic",
+                spans=list(field.spans),
+            )
+        )
+
     return figures

@@ -6,6 +6,12 @@ from metrum.rewriting.inflection import (
     resolve_target_infover,
     stanza_feats_to_infover,
 )
+from metrum.rewriting.lexical_tools import (
+    find_antonyms,
+    find_antonyms_for_word,
+    find_lexical_field,
+    find_lexical_field_for_word,
+)
 from metrum.rewriting.models import (
     DefinitionResult,
     DefinitionSection,
@@ -29,6 +35,10 @@ __all__ = [
     "SynonymSearchResult",
     "WordSynonymCandidate",
     "WordSynonymSearchResult",
+    "find_antonyms",
+    "find_antonyms_for_word",
+    "find_lexical_field",
+    "find_lexical_field_for_word",
     "find_rhymes",
     "find_synonyms",
     "find_synonyms_for_word",

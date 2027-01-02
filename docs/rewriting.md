@@ -38,6 +38,16 @@ flowchart LR
 - Résout le son de rime du mot cherché via `Lexique383` (forme exacte puis entrée du thésaurus la plus fréquente).
 - Filtre par **syllabes**, **nature** (`nom`, `adjectif`, `verbe`, `adverbe`) et **conservation de la rime** (`require_same_rhyme`, bonus `+1.5` au score et badge `rime`).
 
+### Antonymes et champ lexical (`lexical_tools.py`)
+
+Un sélecteur 3 modes (**Synonymes** | **Antonymes** | **Champ lexical**) partage le même panneau en mode libre et en mode contextuel (accord + simulation de vers + conservation de la rime) :
+
+- **Antonymes (hybride en 3 paliers)** :
+  1. Antonymes directs dans `data/antonyms_fr.dat` (priorité haute),
+  2. Expansion contrôlée via `thes_fr.dat` (synonymes des antonymes directs, ou antonymes des top synonymes),
+  3. Projection sur les axes polaires (`polar_axes` de `semantic_seeds_fr.json`), en excluant toujours les synonymes directs de la requête.
+- **Champ lexical (vecteurs Stanza × `Lexique383`)** : plus proches voisins cosinus sur la sous-matrice des lemmes lexicaux de `Lexique383`, en excluant les antonymes directs.
+
 ---
 
 ## 2. Dictionnaire de rimes (`rhyme_dict.py`)

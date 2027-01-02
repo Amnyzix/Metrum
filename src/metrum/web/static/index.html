@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>metrum</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
 </head>
 <body>
   <header class="app-header">
@@ -82,6 +82,26 @@
           title="Ouvrir la recherche de synonymes"
         >
           Synonymes
+        </button>
+
+        <button
+          type="button"
+          class="pill"
+          id="open-antonyms-btn"
+          aria-pressed="false"
+          title="Ouvrir la recherche d'antonymes"
+        >
+          Antonymes
+        </button>
+
+        <button
+          type="button"
+          class="pill"
+          id="open-lexical-field-btn"
+          aria-pressed="false"
+          title="Ouvrir la recherche par champ lexical"
+        >
+          Champ lexical
         </button>
 
         <button
@@ -273,6 +293,10 @@
             <div class="lex-stat"><strong id="stat-distinct">0</strong><span>Distincts</span></div>
             <div class="lex-stat"><strong id="stat-punct">0</strong><span>Ponct.</span></div>
           </div>
+          <div class="lex-fields-section">
+            <div class="freq-title">Champs lexicaux</div>
+            <div class="lex-fields-list" id="lex-fields-list"></div>
+          </div>
           <div class="freq-sections">
             <div>
               <div class="freq-title">Top mots</div>
@@ -420,6 +444,12 @@
     <button type="button" class="context-menu-item" id="ctx-synonyms-btn" role="menuitem">
       Synonymes
     </button>
+    <button type="button" class="context-menu-item" id="ctx-antonyms-btn" role="menuitem">
+      Antonymes
+    </button>
+    <button type="button" class="context-menu-item" id="ctx-lexical-field-btn" role="menuitem">
+      Champ lexical
+    </button>
     <button type="button" class="context-menu-item" id="ctx-rhymes-btn" role="menuitem">
       Rimes
     </button>
@@ -435,6 +465,6 @@
     aria-hidden="true"
   ></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2"></script>
 </body>
 </html>

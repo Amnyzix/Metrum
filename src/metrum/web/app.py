@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -12,6 +12,10 @@ from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
 from metrum.core.phonetics import lexique_to_ipa
 from metrum.pipeline import analyze_poem, enrich_poem
 from metrum.rewriting import (
+    find_antonyms,
+    find_antonyms_for_word,
+    find_lexical_field,
+    find_lexical_field_for_word,
     find_rhymes,
     find_synonyms,
     find_synonyms_for_word,
@@ -22,6 +26,15 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="metrum")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.middleware("http")
+async def disable_static_cache(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
 
 
 class AnalyzeRequest(BaseModel):
@@ -45,6 +58,7 @@ class SynonymsRequest(BaseModel):
     text: str
     line_number: int
     char_offset: int
+    relation: Literal["synonyms", "antonyms", "lexical_field"] = "synonyms"
     syllable_mode: Literal["metric", "oral"] = "metric"
     tolerant_rhymes: bool = True
     target_verse_syllables: int | None = None
@@ -69,6 +83,7 @@ class RhymeDictRequest(BaseModel):
 
 class SynonymSearchRequest(BaseModel):
     query: str
+    relation: Literal["synonyms", "antonyms", "lexical_field"] = "synonyms"
     syllables: int | None = None
     syllables_min: int | None = None
     pos: Literal["all", "nom", "adjectif", "verbe", "adverbe"] = "all"
@@ -337,6 +352,26 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
             "nb_punctuation": lexical.nb_punctuation,
             "top_words": _top_freq(lexical.word_freq),
             "top_lemmas": _top_freq(lexical.lemma_freq),
+            "lexical_fields": [
+                {
+                    "label": field.label,
+                    "lemmas": field.lemmas,
+                    "words": field.words,
+                    "cohesion": field.cohesion,
+                    "verse_indexes": field.verse_indexes,
+                    "line_numbers": field.line_numbers,
+                    "stanza_indexes": field.stanza_indexes,
+                    "spans": [
+                        {
+                            "line_number": sp.line_number,
+                            "start": sp.start,
+                            "end": sp.end,
+                        }
+                        for sp in field.spans
+                    ],
+                }
+                for field in lexical.lexical_fields
+            ],
         },
     }
 
@@ -368,13 +403,30 @@ def synonyms_endpoint(payload: SynonymsRequest) -> dict:
     target_token, replace_start, replace_end = located
     syll_mode = SyllableMode(payload.syllable_mode)
 
-    all_result = find_synonyms(
-        verse,
-        target_token.index,
-        syllable_mode=syll_mode,
-        tolerant_rhymes=payload.tolerant_rhymes,
-        limit=200,
-    )
+    if payload.relation == "antonyms":
+        all_result = find_antonyms(
+            verse,
+            target_token.index,
+            syllable_mode=syll_mode,
+            tolerant_rhymes=payload.tolerant_rhymes,
+            limit=200,
+        )
+    elif payload.relation == "lexical_field":
+        all_result = find_lexical_field(
+            verse,
+            target_token.index,
+            syllable_mode=syll_mode,
+            tolerant_rhymes=payload.tolerant_rhymes,
+            limit=200,
+        )
+    else:
+        all_result = find_synonyms(
+            verse,
+            target_token.index,
+            syllable_mode=syll_mode,
+            tolerant_rhymes=payload.tolerant_rhymes,
+            limit=200,
+        )
 
     available_syllables = sorted(
         {cand.verse_syllables for cand in all_result.candidates}
@@ -417,6 +469,7 @@ def synonyms_endpoint(payload: SynonymsRequest) -> dict:
 
     return {
         "found": True,
+        "relation": payload.relation,
         "verse_index": all_result.verse_index,
         "line_number": payload.line_number,
         "token_index": all_result.token_index,
@@ -436,17 +489,39 @@ def synonyms_endpoint(payload: SynonymsRequest) -> dict:
 
 @app.post("/api/synonyms/search")
 def synonyms_search_endpoint(payload: SynonymSearchRequest) -> dict:
-    result = find_synonyms_for_word(
-        payload.query,
-        syllables=payload.syllables,
-        syllables_min=payload.syllables_min,
-        pos=payload.pos,
-        require_same_rhyme=payload.require_same_rhyme,
-        tolerant_rhymes=payload.tolerant_rhymes,
-        limit=payload.limit,
-    )
+    if payload.relation == "antonyms":
+        result = find_antonyms_for_word(
+            payload.query,
+            syllables=payload.syllables,
+            syllables_min=payload.syllables_min,
+            pos=payload.pos,
+            require_same_rhyme=payload.require_same_rhyme,
+            tolerant_rhymes=payload.tolerant_rhymes,
+            limit=payload.limit,
+        )
+    elif payload.relation == "lexical_field":
+        result = find_lexical_field_for_word(
+            payload.query,
+            syllables=payload.syllables,
+            syllables_min=payload.syllables_min,
+            pos=payload.pos,
+            require_same_rhyme=payload.require_same_rhyme,
+            tolerant_rhymes=payload.tolerant_rhymes,
+            limit=payload.limit,
+        )
+    else:
+        result = find_synonyms_for_word(
+            payload.query,
+            syllables=payload.syllables,
+            syllables_min=payload.syllables_min,
+            pos=payload.pos,
+            require_same_rhyme=payload.require_same_rhyme,
+            tolerant_rhymes=payload.tolerant_rhymes,
+            limit=payload.limit,
+        )
     return {
         "found": result.found,
+        "relation": payload.relation,
         "query": result.query,
         "resolved_word": result.resolved_word,
         "query_rhyme_ipa": result.query_rhyme_ipa,

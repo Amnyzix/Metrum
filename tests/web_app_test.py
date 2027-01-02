@@ -21,8 +21,12 @@ def test_health_endpoint():
 def test_index_serves_html():
     response = client.get("/")
     assert response.status_code == 200
+    assert "no-cache" in response.headers.get("cache-control", "")
     assert "metrum" in response.text
     assert "/static/app.js" in response.text
+    static_js = client.get("/static/app.js")
+    assert static_js.status_code == 200
+    assert "no-cache" in static_js.headers.get("cache-control", "")
     assert "editor-scroll" in response.text
     assert "editor-grid" in response.text
     assert "gutter-content" in response.text
@@ -35,12 +39,19 @@ def test_index_serves_html():
     assert 'data-tab="synonyms"' not in response.text
     assert 'data-tab="rhyme-dict"' not in response.text
     assert "open-synonyms-btn" in response.text
+    assert "open-antonyms-btn" in response.text
+    assert "open-lexical-field-btn" in response.text
     assert "open-rhyme-dict-btn" in response.text
     assert ">\n          Synonymes\n        </button>" in response.text
+    assert ">\n          Antonymes\n        </button>" in response.text
+    assert ">\n          Champ lexical\n        </button>" in response.text
     assert ">\n          Rimes\n        </button>" in response.text
     assert "Rimeur" not in response.text
     assert "Synonymes…" not in response.text
     assert "Trouver des rimes" not in response.text
+    assert "ctx-synonyms-btn" in response.text
+    assert "ctx-antonyms-btn" in response.text
+    assert "ctx-lexical-field-btn" in response.text
     assert "ctx-rhymes-btn" in response.text
     assert "ctx-definition-btn" in response.text
     assert "rhyme-dict-panel" in response.text
@@ -54,6 +65,8 @@ def test_index_serves_html():
     assert "synonyms-panel" in response.text
     assert "synonyms-back-btn" in response.text
     assert "syn-free-rhyme-filter" in response.text
+    assert "syn-relation-switch" not in response.text
+    assert "lex-fields-list" in response.text
     assert "def-popover" in response.text
     assert "Syllabes" in response.text
     assert "Rimes" in response.text
@@ -492,3 +505,78 @@ def test_analyze_detects_hiatus_in_metric_mode_only():
     )
     assert form_o["hiatuses"] == []
     assert not any(i["category"] == "hiatus" for i in form_o["issues"])
+
+
+def test_analyze_lexical_fields_and_relation_endpoints():
+    poem = (
+        "Le violon pleure une douce mélodie,\n"
+        "La harpe répond en accords argentés,\n"
+        "Les notes s'envolent en symphonie\n"
+        "Sur un rythme lent de chants enchantés."
+    )
+    res = client.post("/api/analyze", json={"text": poem})
+    assert res.status_code == 200
+    fields = res.json()["lexical"]["lexical_fields"]
+    assert fields
+    assert isinstance(fields[0]["spans"], list) and fields[0]["spans"]
+
+    ant = client.post(
+        "/api/synonyms/search",
+        json={"query": "lumière", "relation": "antonyms", "pos": "nom", "limit": 15},
+    )
+    assert ant.status_code == 200
+    ant_data = ant.json()
+    assert ant_data["found"] is True
+    assert ant_data["relation"] == "antonyms"
+    assert {c["word"].lower() for c in ant_data["candidates"]} & {
+        "ombre",
+        "obscurité",
+        "nuit",
+    }
+
+    lf = client.post(
+        "/api/synonyms/search",
+        json={"query": "mer", "relation": "lexical_field", "pos": "nom", "limit": 15},
+    )
+    assert lf.status_code == 200
+    lf_data = lf.json()
+    assert lf_data["found"] is True
+    assert lf_data["relation"] == "lexical_field"
+    assert {c["word"].lower() for c in lf_data["candidates"]} & {
+        "océan",
+        "vague",
+        "navire",
+        "rivage",
+        "marée",
+        "plage",
+    }
+
+    ctx_ant = client.post(
+        "/api/synonyms",
+        json={
+            "text": "Dans la lumière du matin",
+            "line_number": 1,
+            "char_offset": 9,
+            "relation": "antonyms",
+        },
+    )
+    assert ctx_ant.status_code == 200
+    ctx_data = ctx_ant.json()
+    assert ctx_data["found"] is True
+    assert ctx_data["relation"] == "antonyms"
+    assert ctx_data["candidates"]
+
+    ctx_lf = client.post(
+        "/api/synonyms",
+        json={
+            "text": "La mer chante doucement",
+            "line_number": 1,
+            "char_offset": 4,
+            "relation": "lexical_field",
+        },
+    )
+    assert ctx_lf.status_code == 200
+    ctx_lf_data = ctx_lf.json()
+    assert ctx_lf_data["found"] is True
+    assert ctx_lf_data["relation"] == "lexical_field"
+    assert ctx_lf_data["candidates"]

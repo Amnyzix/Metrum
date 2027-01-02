@@ -1,4 +1,5 @@
 from metrum.analysis.figures.imagery import (
+    detect_lexical_field_figures,
     detect_metaphors,
     detect_oppositions,
     detect_personifications,
@@ -25,6 +26,7 @@ def analyze_figures(
     *,
     tolerant: bool = True,
     use_semantics: bool = True,
+    lexical_fields: list | None = None,
 ) -> FiguresAnalysis:
     """Repère les figures de style d'un poème déjà tokenisé et phonétisé."""
     if not poem.stanzas or not any(s.verses for s in poem.stanzas):
@@ -78,6 +80,11 @@ def analyze_figures(
             simile = detect_simile(stanza, verse, token_spans=token_spans)
             if simile is not None:
                 figures.append(simile)
+
+    if use_semantics:
+        figures.extend(
+            detect_lexical_field_figures(poem, lexical_fields=lexical_fields)
+        )
 
     figures.sort(
         key=lambda fig: (

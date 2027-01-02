@@ -47,6 +47,7 @@
     rightPanelMode: "analysis",
     rewriteMode: false,
     synMode: "context",
+    synRelation: "synonyms",
     freeSynState: {
       query: "",
       syllables: null,
@@ -145,10 +146,14 @@
   const contextMenu = document.getElementById("context-menu");
   const contextMenuWord = document.getElementById("context-menu-word");
   const ctxSynonymsBtn = document.getElementById("ctx-synonyms-btn");
+  const ctxAntonymsBtn = document.getElementById("ctx-antonyms-btn");
+  const ctxLexicalFieldBtn = document.getElementById("ctx-lexical-field-btn");
   const ctxRhymesBtn = document.getElementById("ctx-rhymes-btn");
   const ctxDefinitionBtn = document.getElementById("ctx-definition-btn");
 
   const openSynonymsBtn = document.getElementById("open-synonyms-btn");
+  const openAntonymsBtn = document.getElementById("open-antonyms-btn");
+  const openLexicalFieldBtn = document.getElementById("open-lexical-field-btn");
   const openRhymeDictBtn = document.getElementById("open-rhyme-dict-btn");
   const rhymeDictPanel = document.getElementById("rhyme-dict-panel");
   const rhymeDictBackBtn = document.getElementById("rhyme-dict-back-btn");
@@ -178,6 +183,7 @@
   const statPunct = document.getElementById("stat-punct");
   const topWordsEl = document.getElementById("top-words");
   const topLemmasEl = document.getElementById("top-lemmas");
+  const lexFieldsListEl = document.getElementById("lex-fields-list");
 
   const toggleIpaBtn = document.getElementById("toggle-ipa");
   const clearBtn = document.getElementById("clear-btn");
@@ -871,6 +877,110 @@
       .join("");
   }
 
+  const RELATION_META = {
+    synonyms: {
+      title: "Synonymes",
+      badgeUnit: "syn.",
+      emptyFree: "Tapez un mot pour explorer ses synonymes.",
+      emptyNoMatch: "Aucun synonyme trouvé pour",
+      emptyFiltered: "Aucun synonyme ne correspond à ces filtres.",
+      emptyContext: "Aucun synonyme trouvé dans le thésaurus.",
+      placeholder: "Mot à explorer (ex. sombre, lumière)…",
+    },
+    antonyms: {
+      title: "Antonymes",
+      badgeUnit: "ant.",
+      emptyFree: "Tapez un mot pour explorer ses antonymes.",
+      emptyNoMatch: "Aucun antonyme trouvé pour",
+      emptyFiltered: "Aucun antonyme ne correspond à ces filtres.",
+      emptyContext: "Aucun antonyme trouvé pour ce mot.",
+      placeholder: "Mot à opposer (ex. lumière, doux)…",
+    },
+    lexical_field: {
+      title: "Champ lexical",
+      badgeUnit: "mots",
+      emptyFree: "Tapez un mot pour explorer son champ lexical.",
+      emptyNoMatch: "Aucun mot proche trouvé pour",
+      emptyFiltered: "Aucun mot ne correspond à ces filtres.",
+      emptyContext: "Aucun mot du champ lexical trouvé.",
+      placeholder: "Mot-pivot (ex. mer, nuit, musique)…",
+    },
+  };
+
+  function currentRelationMeta() {
+    return RELATION_META[state.synRelation] || RELATION_META.synonyms;
+  }
+
+  function renderLexicalFields(fields) {
+    if (!lexFieldsListEl) return;
+    if (!fields || !fields.length) {
+      lexFieldsListEl.innerHTML =
+        '<p class="empty-note">Aucun regroupement net détecté.</p>';
+      return;
+    }
+    lexFieldsListEl.innerHTML = fields
+      .map((field, idx) => {
+        const key = `lexfield:${field.label}:${field.lemmas.join(",")}`;
+        const isLocked = state.lockedFigureKey === key;
+        const pct = Math.round((field.cohesion || 0) * 100);
+        return (
+          `<button type="button" class="lex-field-btn${isLocked ? " active" : ""}"` +
+          ` data-lex-idx="${idx}" data-lex-key="${escapeHtml(key)}"` +
+          ` title="Cohésion sémantique : ${pct} %">` +
+          `<div class="lex-field-head">` +
+          `<span class="lex-field-label">${escapeHtml(field.label)}</span>` +
+          `<span class="lex-field-count">${field.lemmas.length} termes</span>` +
+          `</div>` +
+          `<div class="lex-field-words">${escapeHtml(field.words.join(", "))}</div>` +
+          `</button>`
+        );
+      })
+      .join("");
+
+    lexFieldsListEl.querySelectorAll("[data-lex-idx]").forEach((btn) => {
+      const field = fields[Number(btn.dataset.lexIdx)];
+      const key = btn.dataset.lexKey;
+      if (!field) return;
+      btn.addEventListener("mouseenter", () => {
+        state.hoverFigure = {
+          lineNumbers: field.line_numbers || [],
+          spans: field.spans || [],
+          category: "imagery",
+        };
+        updateFigureHighlight();
+      });
+      btn.addEventListener("mouseleave", () => {
+        state.hoverFigure = null;
+        updateFigureHighlight();
+      });
+      btn.addEventListener("click", () => {
+        if (state.lockedFigureKey === key) {
+          state.lockedFigureKey = null;
+          state.lockedFigure = null;
+        } else {
+          state.lockedFigureKey = key;
+          state.lockedFigure = {
+            lineNumbers: field.line_numbers || [],
+            spans: field.spans || [],
+            category: "imagery",
+          };
+          if (field.line_numbers && field.line_numbers.length) {
+            const firstLine = Math.min(...field.line_numbers);
+            const lineH =
+              parseFloat(getComputedStyle(editorFrame).getPropertyValue("--line-h")) ||
+              32;
+            const targetTop = Math.max(0, (firstLine - 1) * lineH - lineH * 1.5);
+            editorScroll.scrollTo({ top: targetTop, behavior: "smooth" });
+          }
+        }
+        lexFieldsListEl.querySelectorAll(".lex-field-btn").forEach((el) => {
+          el.classList.toggle("active", el.dataset.lexKey === state.lockedFigureKey);
+        });
+        updateFigureHighlight();
+      });
+    });
+  }
+
   function renderLexical(lexical) {
     if (!lexical) {
       statTokens.textContent = "0";
@@ -879,6 +989,7 @@
       statPunct.textContent = "0";
       topWordsEl.innerHTML = '<p class="empty-note">aucun</p>';
       topLemmasEl.innerHTML = '<p class="empty-note">aucun</p>';
+      renderLexicalFields([]);
       return;
     }
     statTokens.textContent = String(lexical.nb_tokens);
@@ -887,6 +998,7 @@
     statPunct.textContent = String(lexical.nb_punctuation);
     renderFreqBars(topWordsEl, lexical.top_words);
     renderFreqBars(topLemmasEl, lexical.top_lemmas);
+    renderLexicalFields(lexical.lexical_fields || []);
   }
 
   function renderForm(form) {
@@ -1414,9 +1526,17 @@
     synonymsPanel.classList.toggle("hidden", mode !== "synonyms");
     rhymeDictPanel.classList.toggle("hidden", mode !== "rhyme-dict");
 
-    const synOpen = mode === "synonyms";
+    const synOpen = mode === "synonyms" && state.synRelation === "synonyms";
     openSynonymsBtn.classList.toggle("active", synOpen);
     openSynonymsBtn.setAttribute("aria-pressed", String(synOpen));
+
+    const antOpen = mode === "synonyms" && state.synRelation === "antonyms";
+    openAntonymsBtn.classList.toggle("active", antOpen);
+    openAntonymsBtn.setAttribute("aria-pressed", String(antOpen));
+
+    const lfOpen = mode === "synonyms" && state.synRelation === "lexical_field";
+    openLexicalFieldBtn.classList.toggle("active", lfOpen);
+    openLexicalFieldBtn.setAttribute("aria-pressed", String(lfOpen));
 
     const dictOpen = mode === "rhyme-dict";
     openRhymeDictBtn.classList.toggle("active", dictOpen);
@@ -1447,7 +1567,7 @@
     setRightPanelMode("analysis");
   }
 
-  function openSynonymsPanel(target) {
+  function openSynonymsPanel(target, relation = "synonyms") {
     if (state.rhymeDictState.abortController) {
       state.rhymeDictState.abortController.abort();
       state.rhymeDictState.abortController = null;
@@ -1456,6 +1576,8 @@
       state.freeSynState.abortController.abort();
       state.freeSynState.abortController = null;
     }
+    state.synRelation = relation;
+    synonymsPanel.setAttribute("aria-label", currentRelationMeta().title);
     state.synonymState.lineNumber = target.lineNumber;
     state.synonymState.charOffset = target.charOffset;
     state.synonymState.targetVerseSyllables = null;
@@ -1466,7 +1588,7 @@
     setRightPanelMode("synonyms");
 
     synVerseBadge.textContent = `l. ${target.lineNumber}`;
-    synTitle.textContent = `Synonymes de « ${target.word} »`;
+    synTitle.textContent = `${currentRelationMeta().title} de « ${target.word} »`;
     synSubtitle.textContent = "Recherche en cours…";
     synSyllFilters.innerHTML = "";
     synRhymeFilter.classList.add("hidden");
@@ -1510,8 +1632,9 @@
       return;
     }
 
+    const meta = currentRelationMeta();
     synVerseBadge.textContent = `Vers ${data.verse_index} · ${data.original_verse_syllables} syll.`;
-    synTitle.textContent = `Synonymes de « ${data.original_word} »`;
+    synTitle.textContent = `${meta.title} de « ${data.original_word} »`;
     const lemmaPart =
       data.original_lemma &&
       data.original_lemma.toLowerCase() !== data.original_word.toLowerCase()
@@ -1566,9 +1689,9 @@
     if (!candidates.length) {
       synResults.innerHTML = "";
       if (state.synonymState.targetVerseSyllables !== null || state.synonymState.requireSameRhyme) {
-        synEmpty.textContent = "Aucun synonyme ne correspond à ces filtres.";
+        synEmpty.textContent = meta.emptyFiltered;
       } else {
-        synEmpty.textContent = "Aucun synonyme trouvé dans le thésaurus.";
+        synEmpty.textContent = meta.emptyContext;
       }
       synEmpty.classList.remove("hidden");
       return;
@@ -1655,6 +1778,7 @@
           text: poemInput.value,
           line_number: state.synonymState.lineNumber,
           char_offset: state.synonymState.charOffset,
+          relation: state.synRelation,
           syllable_mode: state.syllableMode,
           tolerant_rhymes: state.tolerantRhymes,
           target_verse_syllables: state.synonymState.targetVerseSyllables,
@@ -1675,7 +1799,7 @@
       console.error("Erreur de recherche de synonymes :", err);
       synSubtitle.textContent = "";
       synResults.innerHTML = "";
-      synEmpty.textContent = "Impossible de charger les synonymes.";
+      synEmpty.textContent = "Impossible de charger les résultats.";
       synEmpty.classList.remove("hidden");
     }
   }
@@ -1709,7 +1833,7 @@
     });
   }
 
-  function openFreeSynonymsPanel() {
+  function openFreeSynonymsPanel(relation = "synonyms") {
     if (state.rhymeDictState.abortController) {
       state.rhymeDictState.abortController.abort();
       state.rhymeDictState.abortController = null;
@@ -1718,17 +1842,28 @@
       state.synonymState.abortController.abort();
       state.synonymState.abortController = null;
     }
+    const relationChanged = state.synRelation !== relation;
+    state.synRelation = relation;
+    if (relationChanged) {
+      state.freeSynState.requireSameRhyme = false;
+      state.freeSynState.data = null;
+    }
+    synSearchInput.placeholder = currentRelationMeta().placeholder;
+    synonymsPanel.setAttribute("aria-label", currentRelationMeta().title);
     applySynonymsPanelMode("free");
     setRightPanelMode("synonyms");
     renderFreeSynonymsSyllablePills();
 
     if (!synSearchInput.value.trim()) {
       synVerseBadge.textContent = "—";
-      synFreeSubtitle.textContent = "Tapez un mot pour explorer ses synonymes.";
+      synFreeSubtitle.textContent = currentRelationMeta().emptyFree;
       synFreeRhymeFilter.classList.add("hidden");
       synResults.innerHTML = "";
       synEmpty.classList.add("hidden");
-    } else if (state.freeSynState.data) {
+    } else if (relationChanged || !state.freeSynState.data) {
+      state.freeSynState.query = synSearchInput.value;
+      fetchFreeSynonyms();
+    } else {
       renderFreeSynonymsResults(state.freeSynState.data);
     }
     synSearchInput.focus();
@@ -1736,6 +1871,7 @@
 
   function renderFreeSynonymsResults(data) {
     state.freeSynState.data = data;
+    const meta = currentRelationMeta();
     if (!data || !data.found || !data.query_rhyme_ipa) {
       synFreeRhymeFilter.classList.add("hidden");
     } else {
@@ -1755,8 +1891,8 @@
     if (!data || !data.found) {
       synVerseBadge.textContent = "—";
       synFreeSubtitle.textContent = data && data.query
-        ? `Aucun synonyme trouvé pour « ${data.query} ».`
-        : "Tapez un mot pour explorer ses synonymes.";
+        ? `${meta.emptyNoMatch} « ${data.query} ».`
+        : meta.emptyFree;
       synResults.innerHTML = "";
       synEmpty.textContent = "Essayez un autre mot ou une forme au singulier/infinitif.";
       synEmpty.classList.toggle("hidden", !(data && data.query));
@@ -1764,18 +1900,18 @@
     }
 
     const total = data.total_matching || 0;
-    synVerseBadge.textContent = `${total} syn.`;
+    synVerseBadge.textContent = `${total} ${meta.badgeUnit}`;
     const resolvedNote =
       data.resolved_word &&
       data.resolved_word.toLowerCase() !== data.query.toLowerCase()
         ? ` (entrée : ${data.resolved_word})`
         : "";
-    synFreeSubtitle.textContent = `Synonymes de « ${data.query} »${resolvedNote}`;
+    synFreeSubtitle.textContent = `${meta.title} de « ${data.query} »${resolvedNote}`;
 
     const candidates = data.candidates || [];
     if (!candidates.length) {
       synResults.innerHTML = "";
-      synEmpty.textContent = "Aucun synonyme ne correspond à ces filtres.";
+      synEmpty.textContent = meta.emptyFiltered;
       synEmpty.classList.remove("hidden");
       return;
     }
@@ -1865,6 +2001,7 @@
         signal: controller.signal,
         body: JSON.stringify({
           query,
+          relation: state.synRelation,
           syllables: state.freeSynState.syllables,
           syllables_min: state.freeSynState.syllablesMin,
           pos: state.freeSynState.pos,
@@ -1885,7 +2022,7 @@
       console.error("Erreur de recherche de synonymes :", err);
       synFreeSubtitle.textContent = "";
       synResults.innerHTML = "";
-      synEmpty.textContent = "Impossible de charger les synonymes.";
+      synEmpty.textContent = "Impossible de charger les résultats.";
       synEmpty.classList.remove("hidden");
     }
   }
@@ -2293,7 +2430,23 @@
     const target = state.contextTarget;
     hideContextMenu();
     if (target) {
-      openSynonymsPanel(target);
+      openSynonymsPanel(target, "synonyms");
+    }
+  });
+
+  ctxAntonymsBtn.addEventListener("click", () => {
+    const target = state.contextTarget;
+    hideContextMenu();
+    if (target) {
+      openSynonymsPanel(target, "antonyms");
+    }
+  });
+
+  ctxLexicalFieldBtn.addEventListener("click", () => {
+    const target = state.contextTarget;
+    hideContextMenu();
+    if (target) {
+      openSynonymsPanel(target, "lexical_field");
     }
   });
 
@@ -2316,12 +2469,28 @@
     }
   });
 
-  openSynonymsBtn.addEventListener("click", () => {
-    if (state.rightPanelMode === "synonyms" && state.synMode === "free") {
+  function handleHeaderLexicalToolClick(relation) {
+    if (
+      state.rightPanelMode === "synonyms" &&
+      state.synMode === "free" &&
+      state.synRelation === relation
+    ) {
       closeSynonymsPanel();
     } else {
-      openFreeSynonymsPanel();
+      openFreeSynonymsPanel(relation);
     }
+  }
+
+  openSynonymsBtn.addEventListener("click", () => {
+    handleHeaderLexicalToolClick("synonyms");
+  });
+
+  openAntonymsBtn.addEventListener("click", () => {
+    handleHeaderLexicalToolClick("antonyms");
+  });
+
+  openLexicalFieldBtn.addEventListener("click", () => {
+    handleHeaderLexicalToolClick("lexical_field");
   });
 
   synSearchForm.addEventListener("submit", (event) => {

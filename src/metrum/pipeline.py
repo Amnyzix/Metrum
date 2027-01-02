@@ -5,7 +5,7 @@ from functools import lru_cache
 
 from metrum.analysis.figures import FiguresAnalysis, analyze_figures
 from metrum.analysis.form import FormAnalysis, analyze_form
-from metrum.analysis.lexical import LexicalAnalysis
+from metrum.analysis.lexical import LexicalAnalysis, extract_lexical_fields
 from metrum.analysis.lexical import analyze as analyze_lexical
 from metrum.analysis.rhymes import RhymeAnalysis, analyze_rhymes
 from metrum.core.models import Poem, SyllableMode, VerseSyllables
@@ -38,6 +38,7 @@ def enrich_poem(source_text: str) -> tuple[Poem, LexicalAnalysis]:
         for token in verse.tokens
     ]
     lexical = analyze_lexical(all_tokens)
+    lexical.lexical_fields = extract_lexical_fields(poem)
     return poem, lexical
 
 
@@ -65,7 +66,11 @@ def analyze_poem(
         target_meter=target_meter,
         syllable_mode=syllable_mode,
     )
-    figures = analyze_figures(poem, tolerant=tolerant_rhymes)
+    figures = analyze_figures(
+        poem,
+        tolerant=tolerant_rhymes,
+        lexical_fields=lexical.lexical_fields,
+    )
     return PoemAnalysis(
         poem=poem,
         lexical=lexical,

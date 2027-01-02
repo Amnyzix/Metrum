@@ -81,7 +81,7 @@ flowchart TD
 | **Construction (`repetition`)** | `repetition.py` | Anaphore, épiphore, anadiplose, épanadiplose, chiasme, parallélisme, énumération | Exact (`certain`) |
 | **Sonorités (`sound`)** | `sound.py` | Allitérations (consonnes) et assonances (voyelles) ancrées sur des **lemmes lexicaux** pour limiter le bruit des mots-outils | Exact (`certain`) |
 | **Images (`imagery`)** | `imagery.py` | Comparaison (`simile`), antithèse et oxymore lexicaux via `data/antonyms_fr.dat` (correspondance sur lemmes uniquement) | Exact (`certain`) |
-| **Images (`imagery`)** | `imagery.py` + `semantics.py` | Oxymore sur axes polaires, personnification (sujet inanimé + verbe/adjectif humain ou partie du corps), métaphore `N de N` | Vectoriel (`semantic`, badge **`piste`**) |
+| **Images (`imagery`)** | `imagery.py` + `semantics.py` | Oxymore sur axes polaires, personnification (sujet inanimé + verbe/adjectif humain ou partie du corps), métaphore `N de N`, champ lexical saillant (isotopie ≥ 3 termes dont ≥ 2 noms, affinité ≥ 0,48 et cohésion interne ≥ 0,24) | Vectoriel (`semantic`, badge **`piste`**) |
 
 Dans l'interface, les pistes sémantiques portent un badge discret `piste` en pointillés afin de rester clairement distinguées des détections par règles exactes. Survoler ou cliquer une figure surligne la ligne en teinte douce **et met précisément en évidence les mots (ou graphèmes sonores pour allitérations/assonances) porteurs de la figure** grâce aux `FigureSpan(line_number, start, end)` projetés dans un calque miroir synchronisé.
 
@@ -96,4 +96,5 @@ Dans l'interface, les pistes sémantiques portent un badge discret `piste` en po
 - `nb_words`,
 - `nb_distinct_words` (insensible à la casse),
 - `nb_punctuation`,
-- `word_freq` et `lemma_freq` (utilisés pour les barres *Top mots* et *Top lemmes*).
+- `word_freq` et `lemma_freq` (utilisés pour les barres *Top mots* et *Top lemmes*),
+- `lexical_fields` : **champs lexicaux ouverts** extraits par projection radiale sur les noms-concepts dominants de `Lexique383` (sans liste de thèmes figée), combinant embeddings Stanza centrés (anti-anisotropie), pont sémantique via `data/thes_fr.dat`, exclusion des antonymes et contrôle de cohésion interne paire-à-paire (`pairwise_cohesion`). Chaque groupe inclut ses `spans` pour le surlignage interactif dans l'éditeur.
