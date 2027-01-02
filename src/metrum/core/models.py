@@ -109,3 +109,20 @@ class Caesura:
     cut_char: int | None
     start: int | None = None
     end: int | None = None
+
+
+@dataclass(frozen=True)
+class DieresisCandidate:
+    verse_index: int
+    line_number: int | None
+    token_index: int
+    word: str
+    cluster: str
+    default_mode: str
+    active_mode: str
+    is_overridden: bool
+    default_syllables: int
+    active_syllables: int
+    alt_syllables: int
+    start: int | None = None
+    end: int | None = None

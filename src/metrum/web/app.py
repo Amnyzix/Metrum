@@ -4,12 +4,13 @@ from typing import Literal
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from metrum.analysis.form import IssueSeverity, format_caesura_message
 from metrum.analysis.rhymes import RhymeGender, extract_rhyme_sound
 from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
 from metrum.core.phonetics import lexique_to_ipa
+from metrum.core.prosody import apply_dieresis_to_phon, resolve_token_dieresis_mode
 from metrum.pipeline import analyze_poem, enrich_poem
 from metrum.rewriting import (
     find_antonyms,
@@ -52,6 +53,9 @@ class AnalyzeRequest(BaseModel):
         "distiques",
     ] = "libre"
     target_meter: int | Literal["libre", "isometric"] = "libre"
+    dieresis_overrides: dict[str, Literal["dieresis", "syneresis"]] = Field(
+        default_factory=dict
+    )
 
 
 class SynonymsRequest(BaseModel):
@@ -152,14 +156,30 @@ def _find_token_at_offset(
     return boundary_match
 
 
-def _format_token_ipa(token: Token) -> str:
+def _format_token_ipa(
+    token: Token,
+    *,
+    syllable_mode: SyllableMode = SyllableMode.METRIC,
+    dieresis_overrides: dict[str, str] | None = None,
+) -> str:
     if not token.prononciations:
         return f"[{token.token}?]"
+    override_modes: tuple[str, str] | None = None
+    if syllable_mode == SyllableMode.METRIC and dieresis_overrides:
+        resolved = resolve_token_dieresis_mode(token, dieresis_overrides)
+        if resolved is not None and resolved[1] != resolved[2]:
+            override_modes = (resolved[1], resolved[2])
+
+    def _conv(phon: str) -> str:
+        if override_modes is not None:
+            phon = apply_dieresis_to_phon(phon, override_modes[0], override_modes[1])
+        return lexique_to_ipa(phon)
+
     if len(token.prononciations) == 1:
         pron = token.prononciations[0]
-        ipa = lexique_to_ipa(pron.phon)
+        ipa = _conv(pron.phon)
         return f"~{ipa}" if pron.is_estimated else ipa
-    return "/".join(lexique_to_ipa(pron.phon) for pron in token.prononciations)
+    return "/".join(_conv(pron.phon) for pron in token.prononciations)
 
 
 def _format_gender_label(genders: set[RhymeGender]) -> str:
@@ -187,12 +207,17 @@ def health() -> dict[str, str]:
 
 @app.post("/api/analyze")
 def analyze_endpoint(payload: AnalyzeRequest) -> dict:
+    syll_mode_enum = SyllableMode(payload.syllable_mode)
+    dieresis_overrides = {
+        k.lower(): v for k, v in payload.dieresis_overrides.items()
+    }
     analysis = analyze_poem(
         payload.text,
-        syllable_mode=SyllableMode(payload.syllable_mode),
+        syllable_mode=syll_mode_enum,
         tolerant_rhymes=payload.tolerant_rhymes,
         target_form=payload.target_form,
         target_meter=payload.target_meter,
+        dieresis_overrides=dieresis_overrides,
     )
     rhymes = analysis.rhymes
     form_analysis = analysis.form
@@ -211,7 +236,14 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
             non_punct = [
                 tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT
             ]
-            ipa = " ".join(_format_token_ipa(tok) for tok in non_punct)
+            ipa = " ".join(
+                _format_token_ipa(
+                    tok,
+                    syllable_mode=syll_mode_enum,
+                    dieresis_overrides=dieresis_overrides,
+                )
+                for tok in non_punct
+            )
             has_ambiguous = any(len(tok.prononciations) > 1 for tok in non_punct)
             verses_out.append(
                 {
@@ -321,6 +353,24 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                     "message": None if c.is_valid else format_caesura_message(c),
                 }
                 for c in form_analysis.caesuras
+            ],
+            "dieresis_candidates": [
+                {
+                    "verse_index": d.verse_index,
+                    "line_number": d.line_number,
+                    "token_index": d.token_index,
+                    "word": d.word,
+                    "cluster": d.cluster,
+                    "default_mode": d.default_mode,
+                    "active_mode": d.active_mode,
+                    "is_overridden": d.is_overridden,
+                    "default_syllables": d.default_syllables,
+                    "active_syllables": d.active_syllables,
+                    "alt_syllables": d.alt_syllables,
+                    "start": d.start,
+                    "end": d.end,
+                }
+                for d in form_analysis.dieresis_candidates
             ],
             "issues": [
                 {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>metrum</title>
-  <link rel="stylesheet" href="/static/styles.css?v=3" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <header class="app-header">
@@ -263,6 +263,20 @@
             Aucun objectif imposé : vous écrivez librement.
           </div>
           <div class="form-issues" id="form-issues"></div>
+
+          <div class="form-dieresis-section hidden" id="form-dieresis-section">
+            <div class="form-dieresis-head">
+              <span class="syn-filter-label">Diérèse / synérèse</span>
+              <button
+                type="button"
+                class="back-link-btn hidden"
+                id="dieresis-reset-btn"
+              >
+                Réinitialiser
+              </button>
+            </div>
+            <div class="form-dieresis-list" id="form-dieresis-list"></div>
+          </div>
         </section>
 
         <!-- Carte Figures de style -->
@@ -453,6 +467,14 @@
     <button type="button" class="context-menu-item" id="ctx-rhymes-btn" role="menuitem">
       Rimes
     </button>
+    <button
+      type="button"
+      class="context-menu-item hidden"
+      id="ctx-dieresis-btn"
+      role="menuitem"
+    >
+      Basculer diérèse / synérèse
+    </button>
     <button type="button" class="context-menu-item" id="ctx-definition-btn" role="menuitem">
       Définition
     </button>
@@ -465,6 +487,6 @@
     aria-hidden="true"
   ></div>
 
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>

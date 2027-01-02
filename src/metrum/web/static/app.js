@@ -36,6 +36,7 @@
     activeTab: "rhymes",
     targetForm: "libre",
     targetMeter: "libre",
+    dieresisOverrides: {},
     focusLine: null,
     focusSpan: null,
     hoverIssueSpan: null,
@@ -123,6 +124,9 @@
   const formRulesHint = document.getElementById("form-rules-hint");
   const formStatusBanner = document.getElementById("form-status-banner");
   const formIssuesEl = document.getElementById("form-issues");
+  const formDieresisSection = document.getElementById("form-dieresis-section");
+  const formDieresisList = document.getElementById("form-dieresis-list");
+  const dieresisResetBtn = document.getElementById("dieresis-reset-btn");
 
   const synonymsPanel = document.getElementById("synonyms-panel");
   const synonymsBackBtn = document.getElementById("synonyms-back-btn");
@@ -149,6 +153,7 @@
   const ctxAntonymsBtn = document.getElementById("ctx-antonyms-btn");
   const ctxLexicalFieldBtn = document.getElementById("ctx-lexical-field-btn");
   const ctxRhymesBtn = document.getElementById("ctx-rhymes-btn");
+  const ctxDieresisBtn = document.getElementById("ctx-dieresis-btn");
   const ctxDefinitionBtn = document.getElementById("ctx-definition-btn");
 
   const openSynonymsBtn = document.getElementById("open-synonyms-btn");
@@ -610,6 +615,58 @@
     editorCenter.style.setProperty("--content-w", `${neededW}px`);
   }
 
+  function toggleDieresisWord(wordKey, targetMode, defaultMode) {
+    const key = String(wordKey || "").toLowerCase();
+    if (!key) return;
+    if (targetMode === defaultMode) {
+      delete state.dieresisOverrides[key];
+    } else {
+      state.dieresisOverrides[key] = targetMode;
+    }
+    scheduleAnalyze(0);
+  }
+
+  function findDieresisCandidateAt(lineNumber, charOffset) {
+    if (
+      state.syllableMode !== "metric" ||
+      !state.lastData ||
+      !state.lastData.form ||
+      !Array.isArray(state.lastData.form.dieresis_candidates)
+    ) {
+      return null;
+    }
+    return (
+      state.lastData.form.dieresis_candidates.find(
+        (d) =>
+          d.line_number === lineNumber &&
+          d.start != null &&
+          d.end != null &&
+          charOffset >= d.start &&
+          charOffset <= d.end
+      ) || null
+    );
+  }
+
+  function buildDieresisLineHtml(rawLine, candidates) {
+    if (!candidates || !candidates.length || !rawLine) return "";
+    const len = rawLine.length;
+    const sorted = candidates
+      .filter((d) => d.start != null && d.end != null && d.start >= 0 && d.end > d.start && d.end <= len)
+      .sort((a, b) => a.start - b.start);
+    if (!sorted.length) return "";
+    let cursor = 0;
+    let html = "";
+    sorted.forEach((d) => {
+      if (d.start < cursor) return;
+      html += escapeHtml(rawLine.slice(cursor, d.start));
+      const cls = d.is_overridden ? "dieresis-word is-overridden" : "dieresis-word";
+      html += `<span class="${cls}">${escapeHtml(rawLine.slice(d.start, d.end))}</span>`;
+      cursor = d.end;
+    });
+    html += escapeHtml(rawLine.slice(cursor));
+    return html;
+  }
+
   function buildCaesuraLineHtml(rawLine, caesura) {
     if (!caesura || !rawLine) return "";
     const len = rawLine.length;
@@ -677,17 +734,25 @@
         state.lastData.form.expected_syllables_by_line) ||
       {};
     const caesuraByLine = new Map();
-    if (
-      state.syllableMode === "metric" &&
-      state.lastData &&
-      state.lastData.form &&
-      Array.isArray(state.lastData.form.caesuras)
-    ) {
-      state.lastData.form.caesuras.forEach((c) => {
-        if (c.line_number != null) {
-          caesuraByLine.set(c.line_number, c);
-        }
-      });
+    const dieresisByLine = new Map();
+    if (state.syllableMode === "metric" && state.lastData && state.lastData.form) {
+      if (Array.isArray(state.lastData.form.caesuras)) {
+        state.lastData.form.caesuras.forEach((c) => {
+          if (c.line_number != null) {
+            caesuraByLine.set(c.line_number, c);
+          }
+        });
+      }
+      if (Array.isArray(state.lastData.form.dieresis_candidates)) {
+        state.lastData.form.dieresis_candidates.forEach((d) => {
+          if (d.line_number != null) {
+            if (!dieresisByLine.has(d.line_number)) {
+              dieresisByLine.set(d.line_number, []);
+            }
+            dieresisByLine.get(d.line_number).push(d);
+          }
+        });
+      }
     }
 
     const activeFig = state.hoverFigure || state.lockedFigure;
@@ -734,9 +799,14 @@
       const caesuraHtml = caesura
         ? `<div class="backdrop-caesura-line">${buildCaesuraLineHtml(rawLines[lineNo - 1] || "", caesura)}</div>`
         : "";
+      const lineDieresis = dieresisByLine.get(lineNo);
+      const dieresisHtml =
+        lineDieresis && lineDieresis.length
+          ? `<div class="backdrop-dieresis-line">${buildDieresisLineHtml(rawLines[lineNo - 1] || "", lineDieresis)}</div>`
+          : "";
       backdropHtml.push(
         `<div class="backdrop-row${focusAttr}"${labelAttr}>` +
-          `<div class="backdrop-hl-line"></div>${caesuraHtml}${ipaHtml}</div>`
+          `<div class="backdrop-hl-line"></div>${dieresisHtml}${caesuraHtml}${ipaHtml}</div>`
       );
 
       const c = rhymeColor(verse.rhyme_label);
@@ -1066,6 +1136,103 @@
     renderLexicalFields(lexical.lexical_fields || []);
   }
 
+  function renderDieresisSection(form) {
+    if (!formDieresisSection || !formDieresisList) return;
+    const allCands =
+      state.syllableMode === "metric" && form && Array.isArray(form.dieresis_candidates)
+        ? form.dieresis_candidates
+        : [];
+    if (!allCands.length) {
+      formDieresisSection.classList.add("hidden");
+      formDieresisList.innerHTML = "";
+      return;
+    }
+
+    const grouped = new Map();
+    allCands.forEach((cand) => {
+      const key = cand.word.toLowerCase();
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          key,
+          word: cand.word,
+          cluster: cand.cluster,
+          defaultMode: cand.default_mode,
+          activeMode: cand.active_mode,
+          isOverridden: cand.is_overridden,
+          synSyll:
+            cand.default_mode === "syneresis"
+              ? cand.default_syllables
+              : cand.alt_syllables,
+          dieSyll:
+            cand.default_mode === "dieresis"
+              ? cand.default_syllables
+              : cand.alt_syllables,
+          occurrences: [],
+        });
+      }
+      grouped.get(key).occurrences.push(cand);
+    });
+
+    const hasOverride = Array.from(grouped.values()).some((g) => g.isOverridden);
+    dieresisResetBtn.classList.toggle("hidden", !hasOverride);
+    formDieresisSection.classList.remove("hidden");
+
+    formDieresisList.innerHTML = Array.from(grouped.values())
+      .map((item) => {
+        const synActive = item.activeMode === "syneresis";
+        const dieActive = item.activeMode === "dieresis";
+        const occCount = item.occurrences.length;
+        const occTitle =
+          occCount > 1 ? ` title="${occCount} occurrences dans le poème"` : "";
+        return (
+          `<div class="dieresis-row${item.isOverridden ? " is-overridden" : ""}" data-die-key="${escapeHtml(item.key)}"${occTitle}>` +
+          `<div class="dieresis-word-info">` +
+          `<span class="dieresis-word-label">${escapeHtml(item.word)}</span>` +
+          `<span class="dieresis-cluster-tag">${escapeHtml(item.cluster)}</span>` +
+          `</div>` +
+          `<div class="dieresis-toggle" role="group" aria-label="Scansion de ${escapeHtml(item.word)}">` +
+          `<button type="button" class="dieresis-opt${synActive ? " active" : ""}" data-die-word="${escapeHtml(item.key)}" data-die-mode="syneresis" data-die-default="${item.defaultMode}" aria-pressed="${synActive}">Syn. · ${item.synSyll}</button>` +
+          `<button type="button" class="dieresis-opt${dieActive ? " active" : ""}" data-die-word="${escapeHtml(item.key)}" data-die-mode="dieresis" data-die-default="${item.defaultMode}" aria-pressed="${dieActive}">Diér. · ${item.dieSyll}</button>` +
+          `</div>` +
+          `</div>`
+        );
+      })
+      .join("");
+
+    formDieresisList.querySelectorAll(".dieresis-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        toggleDieresisWord(
+          btn.dataset.dieWord,
+          btn.dataset.dieMode,
+          btn.dataset.dieDefault
+        );
+      });
+    });
+
+    formDieresisList.querySelectorAll(".dieresis-row").forEach((row) => {
+      const entry = grouped.get(row.dataset.dieKey);
+      if (!entry) return;
+      const lineNumbers = [
+        ...new Set(entry.occurrences.map((o) => o.line_number).filter(Boolean)),
+      ];
+      const spans = entry.occurrences
+        .filter((o) => o.start != null && o.end != null)
+        .map((o) => ({ line_number: o.line_number, start: o.start, end: o.end }));
+      row.addEventListener("mouseenter", () => {
+        state.hoverFigure = {
+          lineNumbers,
+          spans,
+          category: "sound",
+        };
+        updateFigureHighlight();
+      });
+      row.addEventListener("mouseleave", () => {
+        state.hoverFigure = null;
+        updateFigureHighlight();
+      });
+    });
+  }
+
   function renderForm(form) {
     if (!form || !form.total_verses) {
       tabFormBtn.textContent = "Forme";
@@ -1079,8 +1246,11 @@
           ? "Aucun objectif imposé : vous écrivez librement."
           : "En attente de texte pour vérifier cet objectif.";
       formIssuesEl.innerHTML = "";
+      renderDieresisSection(null);
       return;
     }
+
+    renderDieresisSection(form);
 
     formDetectedBadge.textContent = form.detected_form_label;
     const structStr = (form.stanza_structure || []).join("–");
@@ -1511,6 +1681,7 @@
             state.targetMeter === "libre" || state.targetMeter === "isometric"
               ? state.targetMeter
               : Number(state.targetMeter),
+          dieresis_overrides: state.dieresisOverrides,
         }),
       });
       if (!response.ok) {
@@ -1538,8 +1709,27 @@
     contextMenu.classList.add("hidden");
   }
 
-  function showContextMenu(clientX, clientY, word) {
+  function showContextMenu(clientX, clientY, word, target = null) {
     contextMenuWord.textContent = word;
+    const dieCand = target
+      ? findDieresisCandidateAt(target.lineNumber, target.charOffset)
+      : null;
+    if (dieCand) {
+      const nextLabel =
+        dieCand.active_mode === "syneresis" ? "diérèse" : "synérèse";
+      const nextSyll =
+        dieCand.active_mode === "syneresis"
+          ? dieCand.default_mode === "syneresis"
+            ? dieCand.alt_syllables
+            : dieCand.default_syllables
+          : dieCand.default_mode === "dieresis"
+            ? dieCand.alt_syllables
+            : dieCand.default_syllables;
+      ctxDieresisBtn.textContent = `Passer en ${nextLabel} (${nextSyll} syll.)`;
+      ctxDieresisBtn.classList.remove("hidden");
+    } else {
+      ctxDieresisBtn.classList.add("hidden");
+    }
     contextMenu.classList.remove("hidden");
 
     const rect = contextMenu.getBoundingClientRect();
@@ -2513,7 +2703,7 @@
       clientX: event.clientX,
       clientY: event.clientY,
     };
-    showContextMenu(event.clientX, event.clientY, target.word);
+    showContextMenu(event.clientX, event.clientY, target.word, target);
   });
 
   ctxSynonymsBtn.addEventListener("click", () => {
@@ -2557,6 +2747,22 @@
     if (target) {
       openEditorDefinitionPopover(target);
     }
+  });
+
+  ctxDieresisBtn.addEventListener("click", () => {
+    const target = state.contextTarget;
+    hideContextMenu();
+    if (!target) return;
+    const dieCand = findDieresisCandidateAt(target.lineNumber, target.charOffset);
+    if (!dieCand) return;
+    const nextMode =
+      dieCand.active_mode === "syneresis" ? "dieresis" : "syneresis";
+    toggleDieresisWord(dieCand.word, nextMode, dieCand.default_mode);
+  });
+
+  dieresisResetBtn.addEventListener("click", () => {
+    state.dieresisOverrides = {};
+    scheduleAnalyze(0);
   });
 
   function handleHeaderLexicalToolClick(relation) {
@@ -2816,6 +3022,7 @@
     state.lockedFigure = null;
     state.hoverIssueSpan = null;
     state.focusSpan = null;
+    state.dieresisOverrides = {};
     updateLocalMeta();
     renderAnalysis(null);
     poemInput.focus();

@@ -503,6 +503,130 @@ html, body {
   box-shadow: inset 0 -1.5px 0 rgba(154, 91, 19, 0.55);
 }
 
+.backdrop-dieresis-line {
+  position: absolute;
+  inset: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: var(--line-h);
+  white-space: pre;
+  tab-size: 2;
+  color: transparent;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.dieresis-word {
+  color: transparent;
+  border-bottom: 1px dotted rgba(59, 91, 124, 0.45);
+}
+
+.dieresis-word.is-overridden {
+  border-bottom: 1.5px solid rgba(59, 107, 86, 0.72);
+}
+
+.form-dieresis-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cardBorder);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-dieresis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.form-dieresis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dieresis-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--cardBorder);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.dieresis-row.is-overridden {
+  border-color: #C6DFD3;
+  background: #F4F9F6;
+}
+
+.dieresis-word-info {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dieresis-word-label {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--textTitle);
+}
+
+.dieresis-cluster-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--textMuted);
+  background: var(--badgeBg);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.dieresis-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--badgeBg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.dieresis-opt {
+  border: 0;
+  background: transparent;
+  color: var(--textSecondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 7px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.dieresis-opt:hover {
+  color: var(--textTitle);
+}
+
+.dieresis-opt.active {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.dieresis-row.is-overridden .dieresis-opt.active {
+  background: #3B6B56;
+  color: #FFFFFF;
+}
+
 .backdrop-ipa {
   position: absolute;
   left: 0;

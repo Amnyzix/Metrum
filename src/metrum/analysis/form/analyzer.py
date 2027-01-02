@@ -25,6 +25,7 @@ from metrum.analysis.rhymes import (
 )
 from metrum.core.models import (
     Caesura,
+    DieresisCandidate,
     Hiatus,
     Poem,
     SyllableMode,
@@ -34,6 +35,7 @@ from metrum.core.models import (
 from metrum.core.prosody import (
     analyze_verse_caesura,
     count_verse_syllables,
+    detect_verse_dieresis,
     detect_verse_hiatus,
 )
 
@@ -610,6 +612,7 @@ def analyze_form(
     target_form: str = "libre",
     target_meter: str | int = "libre",
     syllable_mode: SyllableMode | None = None,
+    dieresis_overrides: dict[str, str] | None = None,
 ) -> FormAnalysis:
     """Analyse la forme détectée d'un poème et les écarts face à un objectif."""
     spec = FORM_SPECS.get(target_form, FORM_SPECS["libre"])
@@ -621,7 +624,9 @@ def analyze_form(
     if verse_syllables is None:
         mode = syllable_mode or SyllableMode.METRIC
         verse_syllables = [
-            count_verse_syllables(verse, mode=mode)
+            count_verse_syllables(
+                verse, mode=mode, dieresis_overrides=dieresis_overrides
+            )
             for _, verse in verses_with_stanza
         ]
     effective_syll_mode = syllable_mode or (
@@ -668,6 +673,7 @@ def analyze_form(
 
     hiatuses: list[Hiatus] = []
     caesuras: list[Caesura] = []
+    dieresis_candidates: list[DieresisCandidate] = []
     if effective_syll_mode == SyllableMode.METRIC:
         raw_lines = poem.source_text.split("\n") if poem.source_text else []
         for (stanza_idx, verse), syll in zip(verses_with_stanza, verse_syllables):
@@ -691,6 +697,15 @@ def analyze_form(
             )
             if caesura is not None:
                 caesuras.append(caesura)
+            dieresis_candidates.extend(
+                detect_verse_dieresis(
+                    verse,
+                    syll,
+                    mode=effective_syll_mode,
+                    raw_line=raw_line,
+                    dieresis_overrides=dieresis_overrides,
+                )
+            )
 
     issues: list[FormIssue] = []
     expected_by_line: dict[int, int] = {}
@@ -764,4 +779,5 @@ def analyze_form(
         expected_syllables_by_line=expected_by_line,
         hiatuses=hiatuses,
         caesuras=caesuras,
+        dieresis_candidates=dieresis_candidates,
     )

@@ -6,6 +6,8 @@ from metrum.core.phonetics import enrich_poem_phonetics
 from metrum.core.prosody import (
     analyze_verse_caesura,
     count_verse_syllables,
+    detect_token_dieresis,
+    detect_verse_dieresis,
     detect_verse_hiatus,
 )
 from metrum.core.tokenizer import tokenize_poem
@@ -148,3 +150,73 @@ def test_analyze_verse_caesura_skips_oral_and_other_meters():
 
     octo = _analyze_verses("Les roses et les lys fleuris")[0]
     assert analyze_verse_caesura(octo, mode=SyllableMode.METRIC) is None
+
+
+def test_detect_verse_dieresis_identifies_ambiguous_clusters_and_skips_traps():
+    line = (
+        "La passion d'un nuage sur le lion du ciel, "
+        "un cruel oiseau roi qui brille au soleil poète d'océan."
+    )
+    verse = _analyze_verses(line)[0]
+    found = {d.word.lower(): d for d in detect_verse_dieresis(verse, raw_line=line)}
+    assert found["passion"].default_mode == "syneresis"
+    assert found["nuage"].default_mode == "syneresis"
+    assert found["lion"].default_mode == "syneresis"
+    assert found["ciel"].default_mode == "syneresis"
+    assert found["cruel"].default_mode == "dieresis"
+
+    for trap in ("oiseau", "roi", "brille", "soleil", "poète", "océan"):
+        assert trap not in found
+
+    louer_verse = _analyze_verses("Je veux louer et crier")[0]
+    l_found = {
+        tok.token.lower(): detect_token_dieresis(tok)
+        for tok in louer_verse.tokens
+    }
+    assert l_found["louer"] == ("oue", "syneresis")
+    assert l_found["crier"] == ("ie", "dieresis")
+
+    assert detect_verse_dieresis(verse, mode=SyllableMode.ORAL) == []
+
+
+def test_count_verse_syllables_and_caesura_with_dieresis_override():
+    line = "Dans une passion qui dévore mon âme"
+    verse = _analyze_verses(line)[0]
+
+    default_syll = count_verse_syllables(verse, mode=SyllableMode.METRIC)
+    assert default_syll.nb_syll == 11
+
+    override = {"passion": "dieresis"}
+    die_syll = count_verse_syllables(
+        verse, mode=SyllableMode.METRIC, dieresis_overrides=override
+    )
+    assert die_syll.nb_syll == 12
+
+    caesura = analyze_verse_caesura(
+        verse, die_syll, mode=SyllableMode.METRIC, raw_line=line
+    )
+    assert caesura is not None
+    assert caesura.meter == 12
+    assert caesura.cut_syllable == 6
+    assert caesura.word == "passion"
+    assert caesura.is_valid is True
+    assert caesura.status == "valid"
+
+    cruel_verse = _analyze_verses("Un cruel destin pèse")[0]
+    assert count_verse_syllables(cruel_verse, mode=SyllableMode.METRIC).nb_syll == 6
+    assert (
+        count_verse_syllables(
+            cruel_verse,
+            mode=SyllableMode.METRIC,
+            dieresis_overrides={"cruel": "syneresis"},
+        ).nb_syll
+        == 5
+    )
+
+    oral_syll = count_verse_syllables(
+        verse, mode=SyllableMode.ORAL, dieresis_overrides=override
+    )
+    assert (
+        oral_syll.nb_syll
+        == count_verse_syllables(verse, mode=SyllableMode.ORAL).nb_syll
+    )

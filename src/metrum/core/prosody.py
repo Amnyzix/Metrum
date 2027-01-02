@@ -1,5 +1,8 @@
+import re
+
 from metrum.core.models import (
     Caesura,
+    DieresisCandidate,
     GrammaticalCategory,
     Hiatus,
     Prononciation,
@@ -102,9 +105,111 @@ def _has_final_e_caduc(token: Token, pron: Prononciation) -> bool:
     return word.endswith(("e", "es", "ent"))
 
 
+_LEXIQUE_VOWELS_CLS = "".join(sorted(LEXIQUE_VOWELS))
+_SYN_J_RE = re.compile(rf"(?<!i)j[{_LEXIQUE_VOWELS_CLS}]")
+_SYN_8_RE = re.compile(rf"8[{_LEXIQUE_VOWELS_CLS}]")
+_SYN_W_RE = re.compile(rf"w[{_LEXIQUE_VOWELS_CLS}]")
+_DIE_I_RE = re.compile(rf"ij?[{_LEXIQUE_VOWELS_CLS}]")
+_DIE_Y_RE = re.compile(rf"y[{_LEXIQUE_VOWELS_CLS}]")
+_DIE_U_RE = re.compile(rf"u[{_LEXIQUE_VOWELS_CLS}]")
+
+_ORTHO_I_V_RE = re.compile(r"(?<![aeoéèê])i(?!ll)[aàâeéèêëoôuùû]")
+_ORTHO_U_V_RE = re.compile(r"(?<!o)u[aàâeéèêëiîïoô]")
+_ORTHO_OU_V_RE = re.compile(r"ou[aàâeéèêëiîïoô]")
+
+
+def detect_token_dieresis(token: Token) -> tuple[str, str] | None:
+    """Repère un groupe vocalique ambigu pour la diérèse/synérèse.
+
+    Retourne ``(cluster, default_mode)`` où ``default_mode`` vaut
+    ``"syneresis"`` ou ``"dieresis"`` selon ``Lexique383``, ou ``None``.
+    """
+    if token.pos == GrammaticalCategory.PUNCT:
+        return None
+    best = token.best_prononciation
+    if best is None or not best.phon or best.nb_syll <= 0:
+        return None
+
+    phon = best.phon
+    word = token.token.lower()
+
+    if _SYN_J_RE.search(phon):
+        m = _ORTHO_I_V_RE.search(word)
+        if m:
+            return (m.group(0), "syneresis")
+    if _SYN_8_RE.search(phon):
+        m = _ORTHO_U_V_RE.search(word)
+        if m:
+            return (m.group(0), "syneresis")
+    if _SYN_W_RE.search(phon):
+        m = _ORTHO_OU_V_RE.search(word)
+        if m:
+            return (m.group(0), "syneresis")
+
+    if _DIE_I_RE.search(phon):
+        m = _ORTHO_I_V_RE.search(word)
+        if m:
+            return (m.group(0), "dieresis")
+    if _DIE_Y_RE.search(phon):
+        m = _ORTHO_U_V_RE.search(word)
+        if m:
+            return (m.group(0), "dieresis")
+    if _DIE_U_RE.search(phon):
+        m = _ORTHO_OU_V_RE.search(word)
+        if m:
+            return (m.group(0), "dieresis")
+
+    return None
+
+
+def resolve_token_dieresis_mode(
+    token: Token,
+    dieresis_overrides: dict[str, str] | None = None,
+) -> tuple[str, str, str] | None:
+    """Retourne ``(cluster, default_mode, active_mode)`` avec overrides."""
+    detected = detect_token_dieresis(token)
+    if detected is None:
+        return None
+    cluster, default_mode = detected
+    active_mode = default_mode
+    if dieresis_overrides:
+        override = dieresis_overrides.get(token.token.lower())
+        if override not in ("dieresis", "syneresis") and token.lemma:
+            override = dieresis_overrides.get(token.lemma.lower())
+        if override in ("dieresis", "syneresis"):
+            active_mode = override
+    return (cluster, default_mode, active_mode)
+
+
+def apply_dieresis_to_phon(
+    phon: str,
+    default_mode: str,
+    active_mode: str,
+) -> str:
+    """Adapte une chaîne phonétique ``Lexique383`` selon diérèse/synérèse."""
+    if not phon or default_mode == active_mode:
+        return phon
+    if default_mode == "syneresis" and active_mode == "dieresis":
+        if _SYN_J_RE.search(phon):
+            return _SYN_J_RE.sub(lambda m: "i" + m.group(0)[1:], phon, count=1)
+        if _SYN_8_RE.search(phon):
+            return _SYN_8_RE.sub(lambda m: "y" + m.group(0)[1:], phon, count=1)
+        if _SYN_W_RE.search(phon):
+            return _SYN_W_RE.sub(lambda m: "u" + m.group(0)[1:], phon, count=1)
+    elif default_mode == "dieresis" and active_mode == "syneresis":
+        if _DIE_I_RE.search(phon):
+            return _DIE_I_RE.sub(lambda m: "j" + m.group(0)[-1], phon, count=1)
+        if _DIE_Y_RE.search(phon):
+            return _DIE_Y_RE.sub(lambda m: "8" + m.group(0)[-1], phon, count=1)
+        if _DIE_U_RE.search(phon):
+            return _DIE_U_RE.sub(lambda m: "w" + m.group(0)[-1], phon, count=1)
+    return phon
+
+
 def count_verse_syllables(
     verse: Verse,
     mode: SyllableMode = SyllableMode.METRIC,
+    dieresis_overrides: dict[str, str] | None = None,
 ) -> VerseSyllables:
     words = [tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT]
     total = 0
@@ -123,16 +228,21 @@ def count_verse_syllables(
             nb_estimated += 1
 
         syll = best.nb_syll
-        if (
-            mode == SyllableMode.METRIC
-            and i < len(words) - 1
-            and _has_final_e_caduc(tok, best)
-        ):
-            word = tok.token.lower().lstrip("-")
-            if word.endswith(("es", "ent")):
-                syll += 1
-            elif not _starts_with_vowel_sound(words[i + 1]):
-                syll += 1
+        if mode == SyllableMode.METRIC:
+            if i < len(words) - 1 and _has_final_e_caduc(tok, best):
+                word = tok.token.lower().lstrip("-")
+                if word.endswith(("es", "ent")):
+                    syll += 1
+                elif not _starts_with_vowel_sound(words[i + 1]):
+                    syll += 1
+
+            if dieresis_overrides:
+                resolved = resolve_token_dieresis_mode(tok, dieresis_overrides)
+                if resolved is not None:
+                    _, default_mode, active_mode = resolved
+                    if active_mode != default_mode:
+                        delta = 1 if active_mode == "dieresis" else -1
+                        syll = max(1, syll + delta)
 
         total += syll
         token_syllables.append(syll)
@@ -289,8 +399,19 @@ def analyze_verse_caesura(
             continue
 
         best = w.best_prononciation
-        base_syll = best.nb_syll if best is not None else metric_syll
-        has_unelided_e = metric_syll == base_syll + 1
+        has_unelided_e = False
+        if (
+            best is not None
+            and i < len(words) - 1
+            and _has_final_e_caduc(w, best)
+        ):
+            w_low = w.token.lower().lstrip("-")
+            if w_low.endswith(("es", "ent")) or not _starts_with_vowel_sound(
+                words[i + 1]
+            ):
+                has_unelided_e = True
+
+        base_without_e = metric_syll - (1 if has_unelided_e else 0)
         next_word_tok = words[i + 1] if i + 1 < len(words) else None
 
         tok_pos = pos_in_tokens.get(w.index, -1)
@@ -301,7 +422,7 @@ def analyze_verse_caesura(
                 following_punct = cand_punct
 
         if new_cum > cut:
-            if has_unelided_e and prev_cum + base_syll == cut:
+            if has_unelided_e and prev_cum + base_without_e == cut:
                 status = "e_muet_post_cut"
             else:
                 status = "mid_word"
@@ -347,3 +468,69 @@ def analyze_verse_caesura(
         )
 
     return None
+
+
+def detect_verse_dieresis(
+    verse: Verse,
+    verse_syllables: VerseSyllables | None = None,
+    *,
+    mode: SyllableMode = SyllableMode.METRIC,
+    raw_line: str | None = None,
+    dieresis_overrides: dict[str, str] | None = None,
+) -> list[DieresisCandidate]:
+    """Repère les mots du vers présentant un groupe vocalique ambigu."""
+    if mode != SyllableMode.METRIC:
+        return []
+
+    syll_info = verse_syllables or count_verse_syllables(
+        verse, mode=mode, dieresis_overrides=dieresis_overrides
+    )
+    token_offsets = _compute_token_offsets(verse, raw_line)
+    words = [tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT]
+    candidates: list[DieresisCandidate] = []
+
+    for i, w in enumerate(words):
+        resolved = resolve_token_dieresis_mode(w, dieresis_overrides)
+        if resolved is None:
+            continue
+        cluster, default_mode, active_mode = resolved
+        active_syll = (
+            syll_info.token_syllables[i]
+            if i < len(syll_info.token_syllables)
+            else None
+        )
+        if active_syll is None:
+            continue
+
+        is_overridden = active_mode != default_mode
+        if is_overridden:
+            delta_applied = 1 if active_mode == "dieresis" else -1
+            default_syll = max(1, active_syll - delta_applied)
+        else:
+            default_syll = active_syll
+
+        alt_syll = (
+            default_syll + 1
+            if default_mode == "syneresis"
+            else max(1, default_syll - 1)
+        )
+        off = token_offsets.get(w.index)
+        candidates.append(
+            DieresisCandidate(
+                verse_index=verse.index,
+                line_number=verse.line_number,
+                token_index=w.index,
+                word=w.token,
+                cluster=cluster,
+                default_mode=default_mode,
+                active_mode=active_mode,
+                is_overridden=is_overridden,
+                default_syllables=default_syll,
+                active_syllables=active_syll,
+                alt_syllables=alt_syll,
+                start=off[0] if off is not None else None,
+                end=off[1] if off is not None else None,
+            )
+        )
+
+    return candidates

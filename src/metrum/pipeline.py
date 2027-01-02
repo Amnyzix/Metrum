@@ -49,11 +49,16 @@ def analyze_poem(
     tolerant_rhymes: bool = True,
     target_form: str = "libre",
     target_meter: str | int = "libre",
+    dieresis_overrides: dict[str, str] | None = None,
 ) -> PoemAnalysis:
     """Exécute le pipeline complet d'analyse en lecture seule sur ``source_text``."""
     poem, lexical = enrich_poem(source_text)
     verse_syllables = [
-        count_verse_syllables(verse, mode=syllable_mode)
+        count_verse_syllables(
+            verse,
+            mode=syllable_mode,
+            dieresis_overrides=dieresis_overrides,
+        )
         for stanza in poem.stanzas
         for verse in stanza.verses
     ]
@@ -65,6 +70,7 @@ def analyze_poem(
         target_form=target_form,
         target_meter=target_meter,
         syllable_mode=syllable_mode,
+        dieresis_overrides=dieresis_overrides,
     )
     figures = analyze_figures(
         poem,

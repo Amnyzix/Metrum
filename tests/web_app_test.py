@@ -612,3 +612,41 @@ def test_analyze_includes_caesuras_and_warnings():
         for i in form_m["issues"]
     )
     assert form_o["caesuras"] == []
+
+
+def test_analyze_dieresis_candidates_and_override():
+    poem = "Dans une passion qui dévore mon âme"
+    res_def = client.post(
+        "/api/analyze",
+        json={"text": poem, "syllable_mode": "metric", "target_meter": 12},
+    )
+    assert res_def.status_code == 200
+    d_def = res_def.json()
+    v_def = d_def["stanzas"][0]["verses"][0]
+    assert v_def["nb_syll"] == 11
+    assert "pasjɔ̃" in v_def["ipa"]
+    cands = d_def["form"]["dieresis_candidates"]
+    assert len(cands) == 1
+    assert cands[0]["word"] == "passion"
+    assert cands[0]["default_mode"] == "syneresis"
+    assert cands[0]["active_mode"] == "syneresis"
+    assert cands[0]["default_syllables"] == 2
+    assert cands[0]["alt_syllables"] == 3
+
+    res_ov = client.post(
+        "/api/analyze",
+        json={
+            "text": poem,
+            "syllable_mode": "metric",
+            "target_meter": 12,
+            "dieresis_overrides": {"passion": "dieresis"},
+        },
+    )
+    assert res_ov.status_code == 200
+    d_ov = res_ov.json()
+    v_ov = d_ov["stanzas"][0]["verses"][0]
+    assert v_ov["nb_syll"] == 12
+    assert "pasiɔ̃" in v_ov["ipa"]
+    assert d_ov["form"]["dieresis_candidates"][0]["is_overridden"] is True
+    assert d_ov["form"]["caesuras"][0]["is_valid"] is True
+    assert d_ov["form"]["caesuras"][0]["word"] == "passion"
