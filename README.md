@@ -51,13 +51,17 @@ Le dossier `data/` est ignoré par Git (voir [`.gitignore`](.gitignore)). Voici 
 | **Lexique383** (phonétique, syllabes, lemmes, fréquences, rimes) | Embarqué dans `pylexique` | Oui | Automatique via `pip install -e .` |
 | **Thésaurus français MyThes** | `data/thes_fr.dat` | Oui pour les synonymes | Télécharger `thes_fr.dat` (UTF-8, issu du projet Dicollecte / LibreOffice MyThes FR) et le placer dans `data/` |
 | **Paires d'antonymes poétiques** | `data/antonyms_fr.dat` | Recommandé (antithèses / oxymores lexicaux) | Fichier UTF-8 au format `mot_a|mot_b` (une paire par ligne, `#` pour les commentaires) |
+| **Antonymes Wiktionnaire (Kaikki)** | `data/antonyms_wikt_fr.dat` | Recommandé (réécriture **Antonymes**) | Télécharger [`fr-extract.jsonl.gz`](https://kaikki.org/dictionary/downloads/fr/fr-extract.jsonl.gz) dans `data/`, puis exécuter `.venv/bin/python scripts/extract_wiktionary_antonyms.py` (le `.gz` peut être supprimé ensuite) |
 | **Seeds sémantiques vectoriels** | `data/semantic_seeds_fr.json` | Recommandé (pistes sémantiques des figures) | Fichier JSON définissant `polar_axes`, `human_seeds`, `animal_seeds`, `inanim_seeds`, `human_verb_seeds`, `phys_verb_seeds`, `human_adj_seeds`, `human_body_parts`, etc. |
 | **Cache des définitions** | `data/definitions_cache.sqlite` | Automatique | Créé et rempli automatiquement au premier survol d'un mot (requêtes vers `fr.wiktionary.org/w/api.php`) |
 
-Téléchargement des modèles Stanza :
+Téléchargement des modèles Stanza et extraction des antonymes Wiktionnaire (optionnel mais recommandé) :
 
 ```bash
 .venv/bin/python -c "import stanza; stanza.download('fr')"
+
+# Une fois data/fr-extract.jsonl.gz téléchargé depuis Kaikki.org :
+.venv/bin/python scripts/extract_wiktionary_antonyms.py
 ```
 
 ---

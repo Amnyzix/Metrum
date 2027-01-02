@@ -22,6 +22,7 @@ from metrum.rewriting.models import (
     WordSynonymCandidate,
     WordSynonymSearchResult,
 )
+from metrum.rewriting.morphology import find_morphological_antonyms
 from metrum.rewriting.rhyme_dict import find_rhymes, ipa_to_lexique
 from metrum.rewriting.synonyms import find_synonyms, find_synonyms_for_word
 from metrum.rewriting.thesaurus import load_thesaurus, parse_pos_header
@@ -39,6 +40,7 @@ __all__ = [
     "find_antonyms_for_word",
     "find_lexical_field",
     "find_lexical_field_for_word",
+    "find_morphological_antonyms",
     "find_rhymes",
     "find_synonyms",
     "find_synonyms_for_word",

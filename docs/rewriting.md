@@ -42,10 +42,11 @@ flowchart LR
 
 Un sélecteur 3 modes (**Synonymes** | **Antonymes** | **Champ lexical**) partage le même panneau en mode libre et en mode contextuel (accord + simulation de vers + conservation de la rime) :
 
-- **Antonymes (hybride en 3 paliers)** :
-  1. Antonymes directs dans `data/antonyms_fr.dat` (priorité haute),
-  2. Expansion contrôlée via `thes_fr.dat` (synonymes des antonymes directs, ou antonymes des top synonymes),
-  3. Projection sur les axes polaires (`polar_axes` de `semantic_seeds_fr.json`), en excluant toujours les synonymes directs de la requête.
+- **Antonymes (hybride en 4 paliers)** :
+  1. Antonymes directs dans `data/antonyms_fr.dat` (poétiques, non typés) et `data/antonyms_wikt_fr.dat` (Wiktionnaire/Kaikki, typés `mot_a|mot_b|pos`, chargés paresseusement avec repli gracieux s'ils sont absents) ;
+  2. Dérivation morphologique locale (`morphology.py`) bidirectionnelle par préfixes privatifs/négatifs (`in-/im-/il-/ir-`, `dés-`, `mal-`, `mé-/més-`, `non-`, `anti-`) validée contre `Lexique383` à même catégorie grammaticale avec garde-fous anti-faux-amis ;
+  3. Expansion contrôlée via `thes_fr.dat` (synonymes des antonymes directs/morphologiques, ou antonymes des top synonymes), **filtrée par catégorie grammaticale compatible** et par **cohérence vectorielle** (cosinus centré Stanza avec la requête et le pivot) pour éliminer les dérives par polysémie à 2 sauts ;
+  4. Projection sur les axes polaires (`polar_axes` de `semantic_seeds_fr.json`, seuils stricts) **uniquement en filet de secours** si aucun palier lexical/morphologique n'a retourné de résultat.
 - **Champ lexical (vecteurs Stanza × `Lexique383`)** : plus proches voisins cosinus sur la sous-matrice des lemmes lexicaux de `Lexique383`, en excluant les antonymes directs.
 
 ---

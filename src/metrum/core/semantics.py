@@ -473,6 +473,8 @@ def find_polar_opposite_words(
     *,
     pos_filter: str | None = None,
     top_k: int = 40,
+    min_margin: float = 0.16,
+    min_sim: float = 0.60,
 ) -> list[tuple[str, str, str, int, float, float]]:
     """Trouve des opposés sur l'axe polaire dominant de ``query``."""
     lowered = query.strip().lower()
@@ -486,7 +488,7 @@ def find_polar_opposite_words(
     for pos_c, neg_c in _get_polar_centroids().values():
         sp, sn = float(vec @ pos_c), float(vec @ neg_c)
         margin = sp - sn
-        if abs(margin) < 0.12 or max(sp, sn) < 0.52:
+        if abs(margin) < min_margin or max(sp, sn) < min_sim:
             continue
         if best_axis is None or abs(margin) > best_axis[2]:
             if margin > 0:

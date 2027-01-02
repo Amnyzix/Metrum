@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 from metrum.analysis.figures.imagery import load_antonyms
@@ -17,10 +19,15 @@ from metrum.core.phonetics import (
 )
 from metrum.core.prosody import count_verse_syllables
 from metrum.core.semantics import (
+    centered_word_vector,
     find_nearest_lexical_words,
     find_polar_opposite_words,
 )
-from metrum.paths import DEFAULT_ANTONYMS_PATH, DEFAULT_THESAURUS_PATH
+from metrum.paths import (
+    DEFAULT_ANTONYMS_PATH,
+    DEFAULT_THESAURUS_PATH,
+    DEFAULT_WIKTIONARY_ANTONYMS_PATH,
+)
 from metrum.rewriting.inflection import get_lexique_lemma_index, inflect_candidate
 from metrum.rewriting.models import (
     RawSynonym,
@@ -29,6 +36,7 @@ from metrum.rewriting.models import (
     WordSynonymCandidate,
     WordSynonymSearchResult,
 )
+from metrum.rewriting.morphology import find_morphological_antonyms
 from metrum.rewriting.synonyms import (
     _cgram_to_fr_pos,
     locate_target,
@@ -36,6 +44,68 @@ from metrum.rewriting.synonyms import (
     simulate_in_verse,
 )
 from metrum.rewriting.thesaurus import load_thesaurus
+
+_FR_POS_TO_UPOS: dict[str, GrammaticalCategory] = {
+    "nom": GrammaticalCategory.NOUN,
+    "adjectif": GrammaticalCategory.ADJ,
+    "verbe": GrammaticalCategory.VERB,
+    "adverbe": GrammaticalCategory.ADV,
+}
+
+
+@lru_cache(maxsize=2)
+def _load_wiktionary_antonyms_cached(
+    path_str: str,
+) -> dict[str, list[tuple[str, str | None]]]:
+    path = Path(path_str)
+    if not path.is_file():
+        return {}
+
+    mapping: dict[str, dict[tuple[str, str | None], None]] = defaultdict(dict)
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "|" not in line:
+            continue
+        parts = [p.strip().lower() for p in line.split("|")]
+        if len(parts) < 2:
+            continue
+        left, right = parts[0], parts[1]
+        if not left or not right or left == right:
+            continue
+        pos_label = parts[2] if len(parts) >= 3 and parts[2] else None
+        mapping[left][(right, pos_label)] = None
+        mapping[right][(left, pos_label)] = None
+
+    return {key: list(values.keys()) for key, values in mapping.items()}
+
+
+def load_wiktionary_antonyms(
+    path: Path = DEFAULT_WIKTIONARY_ANTONYMS_PATH,
+) -> dict[str, list[tuple[str, str | None]]]:
+    """Charge (avec cache) les antonymes typés ``mot_a|mot_b|pos``."""
+    return _load_wiktionary_antonyms_cached(str(path.resolve()))
+
+
+def _query_upos_categories(
+    lookup_keys: list[str], pos_filter: str | None
+) -> set[GrammaticalCategory]:
+    if pos_filter and pos_filter != "all":
+        cat = _FR_POS_TO_UPOS.get(pos_filter)
+        return {cat} if cat is not None else set()
+
+    lex = get_lexique().lexique
+    cats: set[GrammaticalCategory] = set()
+    for key in lookup_keys:
+        raw = lex.get(key)
+        if raw is None:
+            continue
+        items = raw if isinstance(raw, list) else [raw]
+        for item in items:
+            pos_label = _cgram_to_fr_pos(item.cgram)
+            cat = _FR_POS_TO_UPOS.get(pos_label)
+            if cat is not None:
+                cats.add(cat)
+    return cats
 
 
 def _lookup_keys_for_query(lowered: str) -> tuple[list[str], str]:
@@ -96,14 +166,40 @@ def _collect_antonym_seeds(
     thesaurus: dict,
     antonyms: dict[str, frozenset[str]],
     *,
+    wikt_antonyms: dict[str, list[tuple[str, str | None]]] | None = None,
     pos_filter: str | None = None,
 ) -> tuple[dict[str, tuple[str, float, int, set[GrammaticalCategory]]], set[str]]:
-    """Collecte les antonymes en 3 paliers (directs, expansion thésaurus, polaires)."""
+    """Collecte les antonymes en 4 paliers (directs, morpho, thésaurus, polaires)."""
     excluded = set(lookup_keys)
     direct_syns = _direct_synonyms_set(lookup_keys, thesaurus)
     excluded.update(direct_syns)
 
+    query_cats = _query_upos_categories(lookup_keys, pos_filter)
+    wikt_map = wikt_antonyms if wikt_antonyms is not None else {}
     seed_map: dict[str, tuple[str, float, int, set[GrammaticalCategory]]] = {}
+
+    query_vec = None
+    for key in lookup_keys:
+        vec = centered_word_vector(key)
+        if vec is not None:
+            query_vec = vec
+            break
+
+    vec_cache: dict[str, object] = {}
+
+    def _get_vec(word: str):
+        wl = word.lower()
+        if wl not in vec_cache:
+            vec_cache[wl] = centered_word_vector(wl)
+        return vec_cache[wl]
+
+    def _cos_with_vec(vec_a, word_b: str) -> float | None:
+        if vec_a is None:
+            return None
+        vec_b = _get_vec(word_b)
+        if vec_b is None:
+            return None
+        return float(vec_a @ vec_b)
 
     def _add_seed(
         word: str,
@@ -128,42 +224,133 @@ def _collect_antonym_seeds(
                 prev_cats,
             )
 
-    # Palier 1 : antonymes directs dans antonyms_fr.dat
+    def _cats_compatible(sense_cats: frozenset[GrammaticalCategory]) -> bool:
+        if not query_cats or not sense_cats:
+            return True
+        return bool(sense_cats & query_cats)
+
+    # Palier 1 : antonymes directs (antonyms_fr.dat + antonyms_wikt_fr.dat)
     direct_ants: list[str] = []
     for key in lookup_keys:
         for ant in sorted(antonyms.get(key, ())):
             if ant not in direct_ants:
                 direct_ants.append(ant)
-            _add_seed(ant, 4.0, 0)
+            _add_seed(ant, 5.0, 0)
 
-    # Palier 2a : synonymes des antonymes directs
-    for ant in direct_ants:
-        for sense in thesaurus.get(ant, ()):
-            for rank, syn in enumerate(sense.synonyms[:15]):
-                _add_seed(syn, 2.2, rank, set(sense.categories))
+        for ant, pos_label in wikt_map.get(key, ()):
+            if pos_filter and pos_filter != "all" and pos_label is not None:
+                if pos_label != pos_filter:
+                    continue
+            cats: set[GrammaticalCategory] = set()
+            if pos_label is not None and pos_label in _FR_POS_TO_UPOS:
+                cats.add(_FR_POS_TO_UPOS[pos_label])
+            if ant not in direct_ants:
+                direct_ants.append(ant)
+            _add_seed(ant, 5.0, 0, cats)
 
-    # Palier 2b : si aucun antonyme direct, antonymes des top synonymes
-    if not direct_ants:
-        top_syns: list[str] = []
+    # Palier 1b : dérivation morphologique locale (préfixes privatifs/négatifs)
+    for key in lookup_keys:
+        for ant, pos_label in find_morphological_antonyms(key, pos_filter=pos_filter):
+            cats = set()
+            if pos_label in _FR_POS_TO_UPOS:
+                cats.add(_FR_POS_TO_UPOS[pos_label])
+            if ant not in direct_ants:
+                direct_ants.append(ant)
+            _add_seed(ant, 4.4, 0, cats)
+
+    # Palier 2a : synonymes des antonymes directs/morpho (POS + anti-dérive)
+    if query_vec is not None:
+        for ant in direct_ants:
+            ant_vec = _get_vec(ant)
+            if ant_vec is None:
+                continue
+            for sense in thesaurus.get(ant, ()):
+                if not _cats_compatible(sense.categories):
+                    continue
+                for rank, syn in enumerate(sense.synonyms[:8]):
+                    sl = syn.lower()
+                    if " " in sl or sl in excluded:
+                        continue
+                    sim_q = _cos_with_vec(query_vec, sl)
+                    sim_a = _cos_with_vec(ant_vec, sl)
+                    if sim_q is None or sim_a is None:
+                        continue
+                    if sim_q < 0.28 or sim_a < 0.25:
+                        continue
+                    bonus = 2.2 + 0.8 * max(0.0, sim_q)
+                    _add_seed(syn, bonus, rank, set(sense.categories))
+
+    # Palier 2b : si aucun antonyme direct/morpho, antonymes des synonymes proches
+    if not direct_ants and query_vec is not None:
+        ranked_syns: dict[str, float] = {}
         for key in lookup_keys:
             for sense in thesaurus.get(key, ()):
-                for syn in sense.synonyms[:10]:
+                if not _cats_compatible(sense.categories):
+                    continue
+                for syn in sense.synonyms:
                     sl = syn.lower()
-                    if " " not in sl and sl not in top_syns:
-                        top_syns.append(sl)
-        for syn in top_syns[:15]:
-            for ant in sorted(antonyms.get(syn, ())):
-                _add_seed(ant, 2.0, 1)
+                    if not sl or " " in sl or sl in lookup_keys:
+                        continue
+                    sim_q_syn = _cos_with_vec(query_vec, sl)
+                    if sim_q_syn is None or sim_q_syn < 0.35:
+                        continue
+                    prev_sim = ranked_syns.get(sl)
+                    if prev_sim is None or sim_q_syn > prev_sim:
+                        ranked_syns[sl] = sim_q_syn
 
-    # Palier 3 : opposés sur l'axe polaire dominant
-    for key in lookup_keys:
-        polar_hits = find_polar_opposite_words(
-            key, pos_filter=pos_filter, top_k=40
-        )
-        for rank, (w, _, _, _, _, _) in enumerate(polar_hits):
-            _add_seed(w, 1.2, rank)
-        if polar_hits:
-            break
+        top_syns = sorted(ranked_syns, key=lambda s: -ranked_syns[s])[:8]
+
+        def _try_add_2b(
+            syn_word: str,
+            syn_vec,
+            ant_word: str,
+            base_bonus: float,
+            cats: set[GrammaticalCategory] | None = None,
+        ) -> None:
+            al = ant_word.lower()
+            if not al or " " in al or al in excluded:
+                return
+            sim_q_ant = _cos_with_vec(query_vec, al)
+            sim_s_ant = _cos_with_vec(syn_vec, al)
+            if sim_q_ant is None or sim_s_ant is None:
+                return
+            if sim_q_ant < 0.18 or sim_s_ant < 0.15:
+                return
+            bonus = base_bonus + 0.8 * max(0.0, sim_q_ant)
+            _add_seed(ant_word, bonus, 1, cats)
+
+        for syn in top_syns:
+            syn_vec = _get_vec(syn)
+            if syn_vec is None:
+                continue
+            for ant in sorted(antonyms.get(syn, ())):
+                _try_add_2b(syn, syn_vec, ant, 2.0)
+            for ant, pos_label in wikt_map.get(syn, ()):
+                if pos_filter and pos_filter != "all" and pos_label is not None:
+                    if pos_label != pos_filter:
+                        continue
+                cats = set()
+                if pos_label is not None and pos_label in _FR_POS_TO_UPOS:
+                    cats.add(_FR_POS_TO_UPOS[pos_label])
+                _try_add_2b(syn, syn_vec, ant, 2.0, cats)
+            for ant, pos_label in find_morphological_antonyms(
+                syn, pos_filter=pos_filter
+            ):
+                cats = set()
+                if pos_label in _FR_POS_TO_UPOS:
+                    cats.add(_FR_POS_TO_UPOS[pos_label])
+                _try_add_2b(syn, syn_vec, ant, 1.9, cats)
+
+    # Palier 3 : axes polaires uniquement en filet de secours (si rien trouvé)
+    if not seed_map:
+        for key in lookup_keys:
+            polar_hits = find_polar_opposite_words(
+                key, pos_filter=pos_filter, top_k=40
+            )
+            for rank, (w, _, _, _, _, _) in enumerate(polar_hits):
+                _add_seed(w, 1.2, rank)
+            if polar_hits:
+                break
 
     return seed_map, excluded
 
@@ -314,8 +501,9 @@ def find_antonyms_for_word(
     limit: int = 50,
     thesaurus_path: Path = DEFAULT_THESAURUS_PATH,
     antonyms_path: Path = DEFAULT_ANTONYMS_PATH,
+    wikt_antonyms_path: Path = DEFAULT_WIKTIONARY_ANTONYMS_PATH,
 ) -> WordSynonymSearchResult:
-    """Recherche hybride d'antonymes (directs, thésaurus et axes polaires)."""
+    """Recherche hybride d'antonymes (directs, morpho, thésaurus, polaires)."""
     cleaned = query.strip()
     lowered = cleaned.lower()
     if not lowered:
@@ -326,11 +514,16 @@ def find_antonyms_for_word(
     lookup_keys, resolved_word = _lookup_keys_for_query(lowered)
     thesaurus = load_thesaurus(thesaurus_path)
     antonyms = load_antonyms(antonyms_path)
+    wikt_antonyms = load_wiktionary_antonyms(wikt_antonyms_path)
     lex = get_lexique().lexique
 
     pos_filter = pos if pos != "all" else None
     seed_map, _ = _collect_antonym_seeds(
-        lookup_keys, thesaurus, antonyms, pos_filter=pos_filter
+        lookup_keys,
+        thesaurus,
+        antonyms,
+        wikt_antonyms=wikt_antonyms,
+        pos_filter=pos_filter,
     )
     if not seed_map:
         return WordSynonymSearchResult(
@@ -420,6 +613,7 @@ def find_antonyms(
     limit: int = 30,
     thesaurus_path: Path = DEFAULT_THESAURUS_PATH,
     antonyms_path: Path = DEFAULT_ANTONYMS_PATH,
+    wikt_antonyms_path: Path = DEFAULT_WIKTIONARY_ANTONYMS_PATH,
 ) -> SynonymSearchResult:
     """Recherche contextuelle d'antonymes accordés et simulés dans le vers."""
     _, target_token, _ = locate_target(verse, token_index)
@@ -431,6 +625,7 @@ def find_antonyms(
 
     thesaurus = load_thesaurus(thesaurus_path)
     antonyms = load_antonyms(antonyms_path)
+    wikt_antonyms = load_wiktionary_antonyms(wikt_antonyms_path)
     pos_map = {
         GrammaticalCategory.NOUN: "nom",
         GrammaticalCategory.ADJ: "adjectif",
@@ -441,6 +636,7 @@ def find_antonyms(
         lookup_keys,
         thesaurus,
         antonyms,
+        wikt_antonyms=wikt_antonyms,
         pos_filter=pos_map.get(target_token.pos),
     )
     seed_items = [
