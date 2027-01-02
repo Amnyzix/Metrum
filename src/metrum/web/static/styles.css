@@ -658,7 +658,7 @@ html, body {
 .atmo-emo-row {
   width: 100%;
   display: grid;
-  grid-template-columns: 88px 1fr 38px;
+  grid-template-columns: 110px 1fr 38px;
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
@@ -1032,32 +1032,44 @@ html, body {
 
 /* Right metrics pane */
 .metrics-pane {
-  padding: 14px 18px;
+  padding: 14px 18px 16px;
+  height: calc(100vh - 63px);
   background: var(--cardSelected);
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .analysis-view {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow: hidden;
 }
 
 /* Verso-style analysis tabs */
 .analysis-tabs {
+  flex-shrink: 0;
   display: flex;
   background: var(--card);
   border: 1px solid var(--cardBorder);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.analysis-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab-btn {
-  flex: 1;
-  padding: 9px 6px;
+  flex: 1 0 auto;
+  padding: 9px 8px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -1078,6 +1090,30 @@ html, body {
   border-bottom-color: var(--text);
   color: var(--textTitle);
   font-weight: 700;
+}
+
+.analysis-view > .verso-card {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.analysis-view > .verso-card > * {
+  flex-shrink: 0;
+}
+
+#synonyms-panel,
+#rhyme-dict-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+#synonyms-panel > :not(.syn-results),
+#rhyme-dict-panel > :not(.rdict-results) {
+  flex-shrink: 0;
 }
 
 .verso-card {
@@ -1357,8 +1393,6 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: calc(100vh - 410px);
-  overflow-y: auto;
   padding-right: 2px;
 }
 
@@ -1452,8 +1486,6 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-height: calc(100vh - 320px);
-  overflow-y: auto;
   padding-right: 2px;
 }
 
@@ -1892,7 +1924,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: calc(100vh - 340px);
+  flex: 1 1 auto;
+  min-height: 160px;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -2082,7 +2115,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: calc(100vh - 415px);
+  flex: 1 1 auto;
+  min-height: 160px;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -2430,7 +2464,26 @@ html, body {
   }
 
   .metrics-pane {
+    height: auto;
+    overflow: visible;
     padding: 14px;
+  }
+
+  .analysis-view {
+    flex: none;
+    overflow: visible;
+  }
+
+  .analysis-view > .verso-card,
+  #synonyms-panel,
+  #rhyme-dict-panel {
+    flex: none;
+    overflow: visible;
+  }
+
+  .syn-results,
+  .rdict-results {
+    max-height: 420px;
   }
 }
 
