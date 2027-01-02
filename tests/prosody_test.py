@@ -3,7 +3,7 @@ import pytest
 from metrum.core.models import SyllableMode
 from metrum.core.parser import PoemParser
 from metrum.core.phonetics import enrich_poem_phonetics
-from metrum.core.prosody import count_verse_syllables
+from metrum.core.prosody import count_verse_syllables, detect_verse_hiatus
 from metrum.core.tokenizer import tokenize_poem
 
 
@@ -57,3 +57,39 @@ def test_metric_vs_oral_syllable_modes(line, expected_metric, expected_oral):
     oral = count_verse_syllables(verse, mode=SyllableMode.ORAL)
     assert metric.nb_syll == expected_metric
     assert oral.nb_syll == expected_oral
+
+
+@pytest.mark.parametrize(
+    ("line", "expected_slices"),
+    [
+        ("Tu as vu le jour", ["Tu as"]),
+        ("Où est ton cœur", ["Où est"]),
+        ("Il y a des fleurs", ["y a"]),
+        ("Un beau arbre", ["beau arbre"]),
+        ("J'ai aimé la nuit", ["ai aimé"]),
+        ("Le soir et un ange", ["et un"]),
+        ("Va, écoute le vent", ["Va, écoute"]),
+    ],
+)
+def test_detect_verse_hiatus_metric_mode(line, expected_slices):
+    verse = _analyze_verses(line)[0]
+    found = detect_verse_hiatus(verse, mode=SyllableMode.METRIC, raw_line=line)
+    assert [line[h.start : h.end] for h in found] == expected_slices
+    assert detect_verse_hiatus(verse, mode=SyllableMode.ORAL, raw_line=line) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Les oiseaux chantent",
+        "Un ange passe",
+        "Est un temple",
+        "Une amie heureuse",
+        "Tu hais la nuit",
+        "La Nature est un temple où de vivants piliers",
+        "Demain, dès l'aube, à l'heure où blanchit la campagne",
+    ],
+)
+def test_detect_verse_hiatus_excludes_false_positives(line):
+    verse = _analyze_verses(line)[0]
+    assert detect_verse_hiatus(verse, mode=SyllableMode.METRIC, raw_line=line) == []

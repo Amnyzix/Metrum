@@ -82,3 +82,15 @@ class VerseSyllables:
     mode: SyllableMode
     token_syllables: list[int | None] = field(default_factory=list)
     nb_estimated: int = 0
+
+
+@dataclass(frozen=True)
+class Hiatus:
+    verse_index: int
+    line_number: int | None
+    left_word: str
+    right_word: str
+    left_token_index: int
+    right_token_index: int
+    start: int | None = None
+    end: int | None = None

@@ -53,6 +53,8 @@ flowchart LR
 
 La liste `NON_ELIDING_LEMMAS` protège les `h` aspirés et mots non élidants (`haine`, `harpe`, `héros`, `huit`, `onze`, `oui`, `ouate`, etc.).
 
+En mode `METRIC`, `detect_verse_hiatus(verse, mode, raw_line)` repère également les **hiatus** classiques (rencontre d'une voyelle orale finale — ou de la conjonction `et` — avec une initiale vocalique non aspirée), avec leurs offsets exacts dans la ligne.
+
 ## 5. Moteur sémantique léger (`semantics.py`)
 
 Utilisé pour les pistes sémantiques de l'onglet **Figures** sans dépendance externe :

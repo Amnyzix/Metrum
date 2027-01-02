@@ -466,3 +466,29 @@ def test_definitions_context_endpoint(monkeypatch):
     assert captured[-1] == ("sombre", None, None)
     assert data_plain["ipa"] is None
     assert data_plain["pos"] is None
+
+
+def test_analyze_detects_hiatus_in_metric_mode_only():
+    poem = "Tu as vu le jour"
+    res_metric = client.post(
+        "/api/analyze",
+        json={"text": poem, "syllable_mode": "metric", "target_meter": 5},
+    )
+    res_oral = client.post(
+        "/api/analyze",
+        json={"text": poem, "syllable_mode": "oral", "target_meter": 5},
+    )
+    assert res_metric.status_code == 200
+    assert res_oral.status_code == 200
+
+    form_m = res_metric.json()["form"]
+    form_o = res_oral.json()["form"]
+    assert len(form_m["hiatuses"]) == 1
+    h = form_m["hiatuses"][0]
+    assert poem[h["start"] : h["end"]] == "Tu as"
+    assert any(
+        i["category"] == "hiatus" and i["severity"] == "warning"
+        for i in form_m["issues"]
+    )
+    assert form_o["hiatuses"] == []
+    assert not any(i["category"] == "hiatus" for i in form_o["issues"])

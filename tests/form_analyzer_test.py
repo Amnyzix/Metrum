@@ -282,3 +282,75 @@ def test_quatrains_distiques_and_free_with_meter():
     assert f_res.is_valid is False
     assert len(f_res.issues) == 1
     assert f_res.issues[0].verse_index == 2
+
+
+def test_analyze_form_hiatus_metric_oral_and_haiku():
+    from metrum.core.parser import PoemParser
+    from metrum.core.phonetics import enrich_poem_phonetics
+    from metrum.core.prosody import count_verse_syllables
+    from metrum.core.tokenizer import tokenize_poem
+
+    poem = PoemParser.parse("Tu as vu la nuit")
+    tokenize_poem(poem)
+    enrich_poem_phonetics(poem)
+    rhymes = analyze_rhymes(poem)
+
+    metric_sylls = [
+        count_verse_syllables(v, mode=SyllableMode.METRIC)
+        for s in poem.stanzas
+        for v in s.verses
+    ]
+    oral_sylls = [
+        count_verse_syllables(v, mode=SyllableMode.ORAL)
+        for s in poem.stanzas
+        for v in s.verses
+    ]
+
+    free_res = analyze_form(
+        poem,
+        rhymes,
+        metric_sylls,
+        target_form="libre",
+        syllable_mode=SyllableMode.METRIC,
+    )
+    assert len(free_res.hiatuses) == 1
+    assert free_res.hiatuses[0].left_word == "Tu"
+    assert free_res.hiatuses[0].right_word == "as"
+    assert free_res.issues == []
+
+    target_res = analyze_form(
+        poem,
+        rhymes,
+        metric_sylls,
+        target_form="libre",
+        target_meter=5,
+        syllable_mode=SyllableMode.METRIC,
+    )
+    assert target_res.is_valid is True
+    assert any(
+        i.category == IssueCategory.HIATUS
+        and i.severity == IssueSeverity.WARNING
+        and i.start == 0
+        and i.end == 5
+        for i in target_res.issues
+    )
+
+    oral_res = analyze_form(
+        poem,
+        rhymes,
+        oral_sylls,
+        target_form="libre",
+        target_meter=5,
+        syllable_mode=SyllableMode.ORAL,
+    )
+    assert oral_res.hiatuses == []
+    assert not any(i.category == IssueCategory.HIATUS for i in oral_res.issues)
+
+    haiku_res = analyze_form(
+        poem,
+        rhymes,
+        metric_sylls,
+        target_form="haiku",
+        syllable_mode=SyllableMode.METRIC,
+    )
+    assert not any(i.category == IssueCategory.HIATUS for i in haiku_res.issues)

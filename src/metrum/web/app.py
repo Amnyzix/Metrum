@@ -279,6 +279,17 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                     form_analysis.expected_syllables_by_line.items()
                 )
             },
+            "hiatuses": [
+                {
+                    "verse_index": h.verse_index,
+                    "line_number": h.line_number,
+                    "left_word": h.left_word,
+                    "right_word": h.right_word,
+                    "start": h.start,
+                    "end": h.end,
+                }
+                for h in form_analysis.hiatuses
+            ],
             "issues": [
                 {
                     "category": issue.category.value,
@@ -287,6 +298,8 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                     "stanza_index": issue.stanza_index,
                     "verse_index": issue.verse_index,
                     "line_number": issue.line_number,
+                    "start": issue.start,
+                    "end": issue.end,
                 }
                 for issue in form_analysis.issues
             ],

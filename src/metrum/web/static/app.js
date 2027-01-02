@@ -37,6 +37,8 @@
     targetForm: "libre",
     targetMeter: "libre",
     focusLine: null,
+    focusSpan: null,
+    hoverIssueSpan: null,
     focusTimer: null,
     figureCategoryFilter: "all",
     hoverFigure: null,
@@ -494,6 +496,7 @@
     meter: "Mètre",
     rhyme: "Rime",
     gender: "Genre",
+    hiatus: "Hiatus",
   };
 
   const DEFAULT_METER_BY_FORM = {
@@ -544,7 +547,7 @@
     }
   }
 
-  function focusEditorLine(lineNumber) {
+  function focusEditorLine(lineNumber, span = null) {
     if (!lineNumber || lineNumber < 1) return;
     const lineH =
       parseFloat(getComputedStyle(editorFrame).getPropertyValue("--line-h")) || 32;
@@ -563,10 +566,15 @@
     }
 
     state.focusLine = lineNumber;
+    state.focusSpan =
+      span && span.start != null && span.end != null
+        ? { lineNumber, start: span.start, end: span.end }
+        : null;
     renderEditorTracks();
     clearTimeout(state.focusTimer);
     state.focusTimer = setTimeout(() => {
       state.focusLine = null;
+      state.focusSpan = null;
       renderEditorTracks();
     }, 2200);
   }
@@ -915,15 +923,29 @@
       tabFormBtn.textContent = "Forme";
     }
 
+    let issues = form.issues || [];
     if (!form.is_active_target) {
+      const freeHiatuses = form.hiatuses || [];
       formStatusBanner.className = "form-status-banner is-neutral";
-      formStatusBanner.textContent =
-        "Aucun objectif imposé : vous écrivez librement.";
-      formIssuesEl.innerHTML = "";
-      return;
-    }
-
-    if (form.is_valid) {
+      if (freeHiatuses.length > 0) {
+        const count = freeHiatuses.length;
+        formStatusBanner.textContent =
+          `Forme libre · ${count} hiatus repéré${count > 1 ? "s" : ""} en mode métrique.`;
+        issues = freeHiatuses.map((h) => ({
+          category: "hiatus",
+          severity: "warning",
+          message: `Vers ${h.verse_index} : hiatus entre « ${h.left_word} » et « ${h.right_word} ».`,
+          line_number: h.line_number,
+          start: h.start,
+          end: h.end,
+        }));
+      } else {
+        formStatusBanner.textContent =
+          "Aucun objectif imposé : vous écrivez librement.";
+        formIssuesEl.innerHTML = "";
+        return;
+      }
+    } else if (form.is_valid) {
       formStatusBanner.className = "form-status-banner is-valid";
       formStatusBanner.textContent =
         warningCount > 0
@@ -939,7 +961,6 @@
         `${errorCount} écart${errorCount > 1 ? "s" : ""}${warnSuffix}`;
     }
 
-    const issues = form.issues || [];
     if (!issues.length) {
       formIssuesEl.innerHTML = "";
       return;
@@ -956,9 +977,14 @@
           `<span class="${badgeClass}">${escapeHtml(catLabel)}</span>` +
           `<span>${escapeHtml(issue.message)}</span>`;
         if (issue.line_number != null) {
+          const spanAttrs =
+            issue.start != null && issue.end != null
+              ? ` data-issue-start="${issue.start}" data-issue-end="${issue.end}"`
+              : "";
           return (
             `<button type="button" class="form-issue-item form-issue-btn"` +
             ` data-issue-line="${issue.line_number}" data-issue-idx="${idx}"` +
+            `${spanAttrs}` +
             ` title="Aller à la ligne ${issue.line_number}">${inner}</button>`
           );
         }
@@ -967,8 +993,28 @@
       .join("");
 
     formIssuesEl.querySelectorAll("[data-issue-line]").forEach((btn) => {
+      const lineNo = Number(btn.dataset.issueLine);
+      const hasSpan =
+        btn.dataset.issueStart != null && btn.dataset.issueEnd != null;
+      const span = hasSpan
+        ? {
+            lineNumber: lineNo,
+            start: Number(btn.dataset.issueStart),
+            end: Number(btn.dataset.issueEnd),
+          }
+        : null;
+      if (span) {
+        btn.addEventListener("mouseenter", () => {
+          state.hoverIssueSpan = span;
+          updateFigureHighlight();
+        });
+        btn.addEventListener("mouseleave", () => {
+          state.hoverIssueSpan = null;
+          updateFigureHighlight();
+        });
+      }
       btn.addEventListener("click", () => {
-        focusEditorLine(Number(btn.dataset.issueLine));
+        focusEditorLine(lineNo, span);
       });
     });
   }
@@ -1003,14 +1049,17 @@
       }
     }
 
-    const catClass = category ? ` cat-${escapeHtml(category)}` : "";
+    const markClass =
+      category === "issue"
+        ? "issue-word-mark"
+        : `figure-word-mark${category ? ` cat-${escapeHtml(category)}` : ""}`;
     let out = "";
     let cursor = 0;
     for (const [start, end] of merged) {
       if (start > cursor) {
         out += escapeHtml(rawLine.slice(cursor, start));
       }
-      out += `<mark class="figure-word-mark${catClass}">${escapeHtml(rawLine.slice(start, end))}</mark>`;
+      out += `<mark class="${markClass}">${escapeHtml(rawLine.slice(start, end))}</mark>`;
       cursor = end;
     }
     if (cursor < len) {
@@ -1064,14 +1113,22 @@
       const hlLayer = row.querySelector(".backdrop-hl-line");
       if (hlLayer) {
         const lineSpans = spansByLine.get(lineNo);
-        hlLayer.innerHTML =
-          isActive && lineSpans && lineSpans.length
-            ? buildHighlightLineHtml(
-                rawLines[idx] || "",
-                lineSpans,
-                activeFig.category
-              )
-            : "";
+        const activeIssue = state.hoverIssueSpan || state.focusSpan;
+        if (isActive && lineSpans && lineSpans.length) {
+          hlLayer.innerHTML = buildHighlightLineHtml(
+            rawLines[idx] || "",
+            lineSpans,
+            activeFig.category
+          );
+        } else if (activeIssue && activeIssue.lineNumber === lineNo) {
+          hlLayer.innerHTML = buildHighlightLineHtml(
+            rawLines[idx] || "",
+            [activeIssue],
+            "issue"
+          );
+        } else {
+          hlLayer.innerHTML = "";
+        }
       }
     });
   }
@@ -2498,6 +2555,8 @@
     state.hoverFigure = null;
     state.lockedFigureKey = null;
     state.lockedFigure = null;
+    state.hoverIssueSpan = null;
+    state.focusSpan = null;
     updateLocalMeta();
     renderAnalysis(null);
     poemInput.focus();

@@ -23,8 +23,8 @@ from metrum.analysis.rhymes import (
     _relabel_local,
     detect_stanza_pattern,
 )
-from metrum.core.models import Poem, SyllableMode, Verse, VerseSyllables
-from metrum.core.prosody import count_verse_syllables
+from metrum.core.models import Hiatus, Poem, SyllableMode, Verse, VerseSyllables
+from metrum.core.prosody import count_verse_syllables, detect_verse_hiatus
 
 
 def _format_syll_list(counts: list[int]) -> str:
@@ -569,6 +569,7 @@ def analyze_form(
     *,
     target_form: str = "libre",
     target_meter: str | int = "libre",
+    syllable_mode: SyllableMode | None = None,
 ) -> FormAnalysis:
     """Analyse la forme détectée d'un poème et les écarts face à un objectif."""
     spec = FORM_SPECS.get(target_form, FORM_SPECS["libre"])
@@ -578,10 +579,14 @@ def analyze_form(
         for verse in stanza.verses
     ]
     if verse_syllables is None:
+        mode = syllable_mode or SyllableMode.METRIC
         verse_syllables = [
-            count_verse_syllables(verse, mode=SyllableMode.METRIC)
+            count_verse_syllables(verse, mode=mode)
             for _, verse in verses_with_stanza
         ]
+    effective_syll_mode = syllable_mode or (
+        verse_syllables[0].mode if verse_syllables else SyllableMode.METRIC
+    )
 
     stanza_structure = [len(s.verses) for s in poem.stanzas]
     total_verses = len(verses_with_stanza)
@@ -621,6 +626,23 @@ def analyze_form(
             expected_syllables_by_line={},
         )
 
+    hiatuses: list[Hiatus] = []
+    if effective_syll_mode == SyllableMode.METRIC:
+        raw_lines = poem.source_text.split("\n") if poem.source_text else []
+        for stanza_idx, verse in verses_with_stanza:
+            raw_line = (
+                raw_lines[verse.line_number - 1]
+                if verse.line_number is not None
+                and 1 <= verse.line_number <= len(raw_lines)
+                else None
+            )
+            found = detect_verse_hiatus(
+                verse,
+                mode=effective_syll_mode,
+                raw_line=raw_line,
+            )
+            hiatuses.extend(found)
+
     issues: list[FormIssue] = []
     expected_by_line: dict[int, int] = {}
 
@@ -636,6 +658,25 @@ def analyze_form(
         issues.extend(meter_issues)
         issues.extend(_check_rhymes(poem, rhymes, spec))
         issues.extend(_check_gender_alternation(rhymes, spec))
+
+        if spec.form_id not in ("haiku", "tanka") and hiatuses:
+            stanza_by_verse = {v.index: s_idx for s_idx, v in verses_with_stanza}
+            for h in hiatuses:
+                issues.append(
+                    FormIssue(
+                        category=IssueCategory.HIATUS,
+                        severity=IssueSeverity.WARNING,
+                        message=(
+                            f"Vers {h.verse_index} : hiatus entre "
+                            f"« {h.left_word} » et « {h.right_word} »."
+                        ),
+                        stanza_index=stanza_by_verse.get(h.verse_index),
+                        verse_index=h.verse_index,
+                        line_number=h.line_number,
+                        start=h.start,
+                        end=h.end,
+                    )
+                )
 
     is_valid = total_verses > 0 and all(
         issue.severity != IssueSeverity.ERROR for issue in issues
@@ -657,4 +698,5 @@ def analyze_form(
         is_valid=is_valid,
         issues=issues,
         expected_syllables_by_line=expected_by_line,
+        hiatuses=hiatuses,
     )

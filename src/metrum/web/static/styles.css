@@ -426,6 +426,16 @@ html, body {
   --fig-mark-bd: #6B4C6E;
 }
 
+.issue-word-mark {
+  color: transparent;
+  padding: 2px 0;
+  border-radius: 3px;
+  background: #F7E8CC;
+  box-shadow:
+    0 0 0 2px #F7E8CC,
+    inset 0 -2px 0 #9A5B13;
+}
+
 .backdrop-ipa {
   position: absolute;
   left: 0;

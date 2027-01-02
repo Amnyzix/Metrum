@@ -63,6 +63,7 @@ def analyze_poem(
         verse_syllables,
         target_form=target_form,
         target_meter=target_meter,
+        syllable_mode=syllable_mode,
     )
     figures = analyze_figures(poem, tolerant=tolerant_rhymes)
     return PoemAnalysis(
