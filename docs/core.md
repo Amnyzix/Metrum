@@ -55,6 +55,8 @@ La liste `NON_ELIDING_LEMMAS` protège les `h` aspirés et mots non élidants (`
 
 En mode `METRIC`, `detect_verse_hiatus(verse, mode, raw_line)` repère également les **hiatus** classiques (rencontre d'une voyelle orale finale — ou de la conjonction `et` — avec une initiale vocalique non aspirée), avec leurs offsets exacts dans la ligne.
 
+Toujours en mode `METRIC`, `analyze_verse_caesura(verse, verse_syllables, mode, raw_line)` vérifie la **césure classique** des alexandrins (**6 // 6**) et des décasyllabes (**4 // 6**) sans mot inconnu, et distingue `valid`, `mid_word` (coupe en milieu de mot), `e_muet_at_cut` (`e` muet non élidé à la coupe), `e_muet_post_cut` (`e` muet débordant après la coupe) et `proclitic` (mot-outil atone non suivi de ponctuation).
+
 ## 5. Moteur sémantique léger (`semantics.py`)
 
 Utilisé pour les pistes sémantiques de l'onglet **Figures** sans dépendance externe :

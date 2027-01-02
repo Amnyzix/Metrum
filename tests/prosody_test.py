@@ -3,7 +3,11 @@ import pytest
 from metrum.core.models import SyllableMode
 from metrum.core.parser import PoemParser
 from metrum.core.phonetics import enrich_poem_phonetics
-from metrum.core.prosody import count_verse_syllables, detect_verse_hiatus
+from metrum.core.prosody import (
+    analyze_verse_caesura,
+    count_verse_syllables,
+    detect_verse_hiatus,
+)
 from metrum.core.tokenizer import tokenize_poem
 
 
@@ -93,3 +97,54 @@ def test_detect_verse_hiatus_metric_mode(line, expected_slices):
 def test_detect_verse_hiatus_excludes_false_positives(line):
     verse = _analyze_verses(line)[0]
     assert detect_verse_hiatus(verse, mode=SyllableMode.METRIC, raw_line=line) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "expected_meter", "expected_cut", "expected_word"),
+    [
+        ("La Nature est un temple où de vivants piliers", 12, 6, "temple"),
+        ("Laissent parfois sortir de confuses paroles ;", 12, 6, "sortir"),
+        ("L'homme y passe à travers des forêts de symboles", 12, 6, "travers"),
+        ("Demain, dès l'aube, à l'heure où blanchit la campagne,", 12, 6, "heure"),
+        ("Je partirai. Vois-tu, je sais que tu m'attends.", 12, 6, "-tu"),
+        ("Sur le vieux pont de bois chante le vent", 10, 4, "pont"),
+    ],
+)
+def test_analyze_verse_caesura_valid(line, expected_meter, expected_cut, expected_word):
+    verse = _analyze_verses(line)[0]
+    caesura = analyze_verse_caesura(verse, mode=SyllableMode.METRIC, raw_line=line)
+    assert caesura is not None
+    assert caesura.is_valid is True
+    assert caesura.status == "valid"
+    assert caesura.meter == expected_meter
+    assert caesura.cut_syllable == expected_cut
+    assert caesura.word == expected_word
+    assert caesura.cut_char is not None
+    assert line[caesura.cut_char] == " "
+
+
+@pytest.mark.parametrize(
+    ("line", "expected_status", "expected_word"),
+    [
+        ("Il regarde la merveilleuse aurore d'or", "mid_word", "merveilleuse"),
+        ("L'enfant regarde la lune dans la nuit noire", "proclitic", "la"),
+        ("Qui l'observent avec des regards familiers.", "proclitic", "avec"),
+        ("Dans l'ombre de la terre qui dort sous le ciel", "e_muet_post_cut", "terre"),
+        ("Il s'en va vers la forêt où chante l'oiseau", "mid_word", "forêt"),
+    ],
+)
+def test_analyze_verse_caesura_faulty(line, expected_status, expected_word):
+    verse = _analyze_verses(line)[0]
+    caesura = analyze_verse_caesura(verse, mode=SyllableMode.METRIC, raw_line=line)
+    assert caesura is not None
+    assert caesura.is_valid is False
+    assert caesura.status == expected_status
+    assert caesura.word == expected_word
+
+
+def test_analyze_verse_caesura_skips_oral_and_other_meters():
+    alex = _analyze_verses("La Nature est un temple où de vivants piliers")[0]
+    assert analyze_verse_caesura(alex, mode=SyllableMode.ORAL) is None
+
+    octo = _analyze_verses("Les roses et les lys fleuris")[0]
+    assert analyze_verse_caesura(octo, mode=SyllableMode.METRIC) is None

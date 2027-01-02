@@ -503,6 +503,7 @@
     rhyme: "Rime",
     gender: "Genre",
     hiatus: "Hiatus",
+    caesura: "Césure",
   };
 
   const DEFAULT_METER_BY_FORM = {
@@ -609,6 +610,53 @@
     editorCenter.style.setProperty("--content-w", `${neededW}px`);
   }
 
+  function buildCaesuraLineHtml(rawLine, caesura) {
+    if (!caesura || !rawLine) return "";
+    const len = rawLine.length;
+    const cut = caesura.cut_char;
+    const hasCut = cut != null && cut >= 0 && cut <= len;
+    const isSpaceAtCut = hasCut && cut < len && rawLine[cut] === " ";
+    const invClass = caesura.is_valid ? "" : " is-invalid";
+
+    const renderMark = () =>
+      isSpaceAtCut
+        ? `<span class="caesura-space${invClass}"> </span>`
+        : `<span class="caesura-zero-mark${invClass}"></span>`;
+
+    if (
+      !caesura.is_valid &&
+      caesura.start != null &&
+      caesura.end != null &&
+      caesura.start >= 0 &&
+      caesura.end > caesura.start &&
+      caesura.end <= len
+    ) {
+      const start = caesura.start;
+      const end = caesura.end;
+      let html =
+        escapeHtml(rawLine.slice(0, start)) +
+        `<span class="caesura-fault-word">${escapeHtml(rawLine.slice(start, end))}</span>`;
+      if (hasCut && cut >= end) {
+        const afterEnd = isSpaceAtCut ? cut + 1 : cut;
+        html +=
+          escapeHtml(rawLine.slice(end, cut)) +
+          renderMark() +
+          escapeHtml(rawLine.slice(afterEnd));
+      } else {
+        html += escapeHtml(rawLine.slice(end));
+      }
+      return html;
+    }
+
+    if (!hasCut) return "";
+    const afterCut = isSpaceAtCut ? cut + 1 : cut;
+    return (
+      escapeHtml(rawLine.slice(0, cut)) +
+      renderMark() +
+      escapeHtml(rawLine.slice(afterCut))
+    );
+  }
+
   function renderEditorTracks() {
     const rawLines = poemInput.value.split("\n");
     const lineCount = Math.max(1, rawLines.length);
@@ -628,6 +676,19 @@
         state.lastData.form &&
         state.lastData.form.expected_syllables_by_line) ||
       {};
+    const caesuraByLine = new Map();
+    if (
+      state.syllableMode === "metric" &&
+      state.lastData &&
+      state.lastData.form &&
+      Array.isArray(state.lastData.form.caesuras)
+    ) {
+      state.lastData.form.caesuras.forEach((c) => {
+        if (c.line_number != null) {
+          caesuraByLine.set(c.line_number, c);
+        }
+      });
+    }
 
     const activeFig = state.hoverFigure || state.lockedFigure;
     const activeFigureLines = new Set(
@@ -669,9 +730,13 @@
       const ipaHtml = state.showIpa
         ? `<span class="backdrop-ipa${verse.has_unknown ? " has-unknown" : ""}">${escapeHtml(verse.ipa || "")}</span>`
         : "";
+      const caesura = caesuraByLine.get(lineNo);
+      const caesuraHtml = caesura
+        ? `<div class="backdrop-caesura-line">${buildCaesuraLineHtml(rawLines[lineNo - 1] || "", caesura)}</div>`
+        : "";
       backdropHtml.push(
         `<div class="backdrop-row${focusAttr}"${labelAttr}>` +
-          `<div class="backdrop-hl-line"></div>${ipaHtml}</div>`
+          `<div class="backdrop-hl-line"></div>${caesuraHtml}${ipaHtml}</div>`
       );
 
       const c = rhymeColor(verse.rhyme_label);
@@ -1038,19 +1103,44 @@
     let issues = form.issues || [];
     if (!form.is_active_target) {
       const freeHiatuses = form.hiatuses || [];
+      const freeFaultyCaesuras = (form.caesuras || []).filter((c) => !c.is_valid);
       formStatusBanner.className = "form-status-banner is-neutral";
-      if (freeHiatuses.length > 0) {
-        const count = freeHiatuses.length;
+      if (freeHiatuses.length > 0 || freeFaultyCaesuras.length > 0) {
+        const parts = [];
+        if (freeHiatuses.length > 0) {
+          parts.push(
+            `${freeHiatuses.length} hiatus`
+          );
+        }
+        if (freeFaultyCaesuras.length > 0) {
+          const n = freeFaultyCaesuras.length;
+          parts.push(`${n} césure${n > 1 ? "s" : ""} fautive${n > 1 ? "s" : ""}`);
+        }
         formStatusBanner.textContent =
-          `Forme libre · ${count} hiatus repéré${count > 1 ? "s" : ""} en mode métrique.`;
-        issues = freeHiatuses.map((h) => ({
-          category: "hiatus",
-          severity: "warning",
-          message: `Vers ${h.verse_index} : hiatus entre « ${h.left_word} » et « ${h.right_word} ».`,
-          line_number: h.line_number,
-          start: h.start,
-          end: h.end,
-        }));
+          `Forme libre · ${parts.join(" · ")} en mode métrique.`;
+        issues = [
+          ...freeFaultyCaesuras.map((c) => ({
+            category: "caesura",
+            severity: "warning",
+            message:
+              c.message ||
+              `Vers ${c.verse_index} : coupe fautive à la ${c.cut_syllable}e syllabe.`,
+            line_number: c.line_number,
+            start: c.start,
+            end: c.end,
+          })),
+          ...freeHiatuses.map((h) => ({
+            category: "hiatus",
+            severity: "warning",
+            message: `Vers ${h.verse_index} : hiatus entre « ${h.left_word} » et « ${h.right_word} ».`,
+            line_number: h.line_number,
+            start: h.start,
+            end: h.end,
+          })),
+        ];
+        issues.sort(
+          (a, b) => (a.line_number || 0) - (b.line_number || 0)
+        );
       } else {
         formStatusBanner.textContent =
           "Aucun objectif imposé : vous écrivez librement.";

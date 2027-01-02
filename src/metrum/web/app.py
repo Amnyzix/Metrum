@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from metrum.analysis.form import IssueSeverity
+from metrum.analysis.form import IssueSeverity, format_caesura_message
 from metrum.analysis.rhymes import RhymeGender, extract_rhyme_sound
 from metrum.core.models import GrammaticalCategory, SyllableMode, Token, Verse
 from metrum.core.phonetics import lexique_to_ipa
@@ -304,6 +304,23 @@ def analyze_endpoint(payload: AnalyzeRequest) -> dict:
                     "end": h.end,
                 }
                 for h in form_analysis.hiatuses
+            ],
+            "caesuras": [
+                {
+                    "verse_index": c.verse_index,
+                    "line_number": c.line_number,
+                    "meter": c.meter,
+                    "cut_syllable": c.cut_syllable,
+                    "status": c.status,
+                    "is_valid": c.is_valid,
+                    "word": c.word,
+                    "next_word": c.next_word,
+                    "cut_char": c.cut_char,
+                    "start": c.start,
+                    "end": c.end,
+                    "message": None if c.is_valid else format_caesura_message(c),
+                }
+                for c in form_analysis.caesuras
             ],
             "issues": [
                 {

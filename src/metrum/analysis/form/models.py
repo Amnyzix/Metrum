@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from enum import Enum
 
-from metrum.core.models import Hiatus
+from metrum.core.models import Caesura, Hiatus
 
 
 class IssueSeverity(Enum):
@@ -15,6 +15,7 @@ class IssueCategory(Enum):
     RHYME = "rhyme"
     GENDER = "gender"
     HIATUS = "hiatus"
+    CAESURA = "caesura"
 
 
 @dataclass
@@ -49,6 +50,7 @@ class FormAnalysis:
     issues: list[FormIssue] = field(default_factory=list)
     expected_syllables_by_line: dict[int, int] = field(default_factory=dict)
     hiatuses: list[Hiatus] = field(default_factory=list)
+    caesuras: list[Caesura] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

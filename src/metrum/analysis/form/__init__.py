@@ -1,4 +1,8 @@
-from metrum.analysis.form.analyzer import analyze_form, detect_form_and_meter
+from metrum.analysis.form.analyzer import (
+    analyze_form,
+    detect_form_and_meter,
+    format_caesura_message,
+)
 from metrum.analysis.form.models import (
     FormAnalysis,
     FormIssue,
@@ -18,5 +22,6 @@ __all__ = [
     "IssueSeverity",
     "analyze_form",
     "detect_form_and_meter",
+    "format_caesura_message",
     "format_meter_label",
 ]

@@ -94,3 +94,18 @@ class Hiatus:
     right_token_index: int
     start: int | None = None
     end: int | None = None
+
+
+@dataclass(frozen=True)
+class Caesura:
+    verse_index: int
+    line_number: int | None
+    meter: int
+    cut_syllable: int
+    status: str
+    is_valid: bool
+    word: str
+    next_word: str | None
+    cut_char: int | None
+    start: int | None = None
+    end: int | None = None

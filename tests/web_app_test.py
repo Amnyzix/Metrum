@@ -580,3 +580,35 @@ def test_analyze_lexical_fields_and_relation_endpoints():
     assert ctx_lf_data["found"] is True
     assert ctx_lf_data["relation"] == "lexical_field"
     assert ctx_lf_data["candidates"]
+
+
+def test_analyze_includes_caesuras_and_warnings():
+    poem = (
+        "La Nature est un temple où de vivants piliers\n"
+        "Il regarde la merveilleuse aurore d'or\n"
+        "Sur le vieux pont de bois chante le vent"
+    )
+    res_metric = client.post(
+        "/api/analyze",
+        json={"text": poem, "syllable_mode": "metric", "target_meter": 12},
+    )
+    res_oral = client.post(
+        "/api/analyze",
+        json={"text": poem, "syllable_mode": "oral", "target_meter": 12},
+    )
+    assert res_metric.status_code == 200
+    assert res_oral.status_code == 200
+
+    form_m = res_metric.json()["form"]
+    form_o = res_oral.json()["form"]
+    caesuras = form_m["caesuras"]
+    assert len(caesuras) == 3
+    assert caesuras[0]["meter"] == 12 and caesuras[0]["is_valid"] is True
+    assert caesuras[1]["meter"] == 12 and caesuras[1]["status"] == "mid_word"
+    assert caesuras[1]["message"] is not None
+    assert caesuras[2]["meter"] == 10 and caesuras[2]["is_valid"] is True
+    assert any(
+        i["category"] == "caesura" and i["severity"] == "warning"
+        for i in form_m["issues"]
+    )
+    assert form_o["caesuras"] == []

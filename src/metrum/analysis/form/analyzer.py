@@ -23,8 +23,48 @@ from metrum.analysis.rhymes import (
     _relabel_local,
     detect_stanza_pattern,
 )
-from metrum.core.models import Hiatus, Poem, SyllableMode, Verse, VerseSyllables
-from metrum.core.prosody import count_verse_syllables, detect_verse_hiatus
+from metrum.core.models import (
+    Caesura,
+    Hiatus,
+    Poem,
+    SyllableMode,
+    Verse,
+    VerseSyllables,
+)
+from metrum.core.prosody import (
+    analyze_verse_caesura,
+    count_verse_syllables,
+    detect_verse_hiatus,
+)
+
+
+def format_caesura_message(caesura: Caesura) -> str:
+    """Formate un message clair en français pour une césure fautive ou faible."""
+    cut = caesura.cut_syllable
+    if caesura.status == "mid_word":
+        return (
+            f"Vers {caesura.verse_index} : coupe fautive à la {cut}e syllabe "
+            f"(milieu du mot « {caesura.word} »)."
+        )
+    if caesura.status == "e_muet_at_cut":
+        return (
+            f"Vers {caesura.verse_index} : « e » muet non élidé à la {cut}e syllabe "
+            f"(« {caesura.word} »)."
+        )
+    if caesura.status == "e_muet_post_cut":
+        if caesura.next_word:
+            return (
+                f"Vers {caesura.verse_index} : « e » muet non élidé après la "
+                f"{cut}e syllabe (« {caesura.word} » devant « {caesura.next_word} »)."
+            )
+        return (
+            f"Vers {caesura.verse_index} : « e » muet non élidé après la "
+            f"{cut}e syllabe (« {caesura.word} »)."
+        )
+    return (
+        f"Vers {caesura.verse_index} : coupe faible à la {cut}e syllabe "
+        f"sur le mot-outil « {caesura.word} »."
+    )
 
 
 def _format_syll_list(counts: list[int]) -> str:
@@ -627,9 +667,10 @@ def analyze_form(
         )
 
     hiatuses: list[Hiatus] = []
+    caesuras: list[Caesura] = []
     if effective_syll_mode == SyllableMode.METRIC:
         raw_lines = poem.source_text.split("\n") if poem.source_text else []
-        for stanza_idx, verse in verses_with_stanza:
+        for (stanza_idx, verse), syll in zip(verses_with_stanza, verse_syllables):
             raw_line = (
                 raw_lines[verse.line_number - 1]
                 if verse.line_number is not None
@@ -642,6 +683,14 @@ def analyze_form(
                 raw_line=raw_line,
             )
             hiatuses.extend(found)
+            caesura = analyze_verse_caesura(
+                verse,
+                syll,
+                mode=effective_syll_mode,
+                raw_line=raw_line,
+            )
+            if caesura is not None:
+                caesuras.append(caesura)
 
     issues: list[FormIssue] = []
     expected_by_line: dict[int, int] = {}
@@ -659,7 +708,7 @@ def analyze_form(
         issues.extend(_check_rhymes(poem, rhymes, spec))
         issues.extend(_check_gender_alternation(rhymes, spec))
 
-        if spec.form_id not in ("haiku", "tanka") and hiatuses:
+        if spec.form_id not in ("haiku", "tanka"):
             stanza_by_verse = {v.index: s_idx for s_idx, v in verses_with_stanza}
             for h in hiatuses:
                 issues.append(
@@ -675,6 +724,21 @@ def analyze_form(
                         line_number=h.line_number,
                         start=h.start,
                         end=h.end,
+                    )
+                )
+            for c in caesuras:
+                if c.is_valid:
+                    continue
+                issues.append(
+                    FormIssue(
+                        category=IssueCategory.CAESURA,
+                        severity=IssueSeverity.WARNING,
+                        message=format_caesura_message(c),
+                        stanza_index=stanza_by_verse.get(c.verse_index),
+                        verse_index=c.verse_index,
+                        line_number=c.line_number,
+                        start=c.start,
+                        end=c.end,
                     )
                 )
 
@@ -699,4 +763,5 @@ def analyze_form(
         issues=issues,
         expected_syllables_by_line=expected_by_line,
         hiatuses=hiatuses,
+        caesuras=caesuras,
     )

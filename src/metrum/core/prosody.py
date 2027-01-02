@@ -1,4 +1,5 @@
 from metrum.core.models import (
+    Caesura,
     GrammaticalCategory,
     Hiatus,
     Prononciation,
@@ -174,16 +175,10 @@ def _starts_with_hiatus_vowel(token: Token) -> bool:
     return _starts_with_vowel_sound(token)
 
 
-def detect_verse_hiatus(
+def _compute_token_offsets(
     verse: Verse,
-    *,
-    mode: SyllableMode = SyllableMode.METRIC,
     raw_line: str | None = None,
-) -> list[Hiatus]:
-    """Repère les hiatus entre mots consécutifs en versification classique."""
-    if mode != SyllableMode.METRIC:
-        return []
-
+) -> dict[int, tuple[int, int]]:
     leading = 0
     if raw_line is not None and raw_line.strip() == verse.text:
         leading = len(raw_line) - len(raw_line.lstrip())
@@ -201,6 +196,20 @@ def detect_verse_hiatus(
         end = start + len(tok.token)
         cursor = pos + len(tok.token)
         token_offsets[tok.index] = (start, end)
+    return token_offsets
+
+
+def detect_verse_hiatus(
+    verse: Verse,
+    *,
+    mode: SyllableMode = SyllableMode.METRIC,
+    raw_line: str | None = None,
+) -> list[Hiatus]:
+    """Repère les hiatus entre mots consécutifs en versification classique."""
+    if mode != SyllableMode.METRIC:
+        return []
+
+    token_offsets = _compute_token_offsets(verse, raw_line)
 
     words = [tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT]
     hiatuses: list[Hiatus] = []
@@ -224,3 +233,117 @@ def detect_verse_hiatus(
             )
 
     return hiatuses
+
+
+_PROCLITIC_POS: frozenset[GrammaticalCategory] = frozenset(
+    {
+        GrammaticalCategory.DET,
+        GrammaticalCategory.ADP,
+        GrammaticalCategory.CCONJ,
+        GrammaticalCategory.SCONJ,
+        GrammaticalCategory.PART,
+    }
+)
+_ATONIC_CLITIC_PRONS: frozenset[str] = frozenset(
+    {"je", "tu", "il", "on", "me", "te", "se", "ce", "qui", "que", "dont"}
+)
+
+
+def analyze_verse_caesura(
+    verse: Verse,
+    verse_syllables: VerseSyllables | None = None,
+    *,
+    mode: SyllableMode = SyllableMode.METRIC,
+    raw_line: str | None = None,
+) -> Caesura | None:
+    """Analyse la césure classique (6 // 6 sur alexandrin, 4 // 6 sur décasyllabe)."""
+    if mode != SyllableMode.METRIC:
+        return None
+
+    syll_info = verse_syllables or count_verse_syllables(verse, mode=mode)
+    if syll_info.nb_unknown > 0 or syll_info.nb_syll not in (10, 12):
+        return None
+
+    meter = syll_info.nb_syll
+    cut = 6 if meter == 12 else 4
+    token_offsets = _compute_token_offsets(verse, raw_line)
+
+    pos_in_tokens = {tok.index: idx for idx, tok in enumerate(verse.tokens)}
+    words = [tok for tok in verse.tokens if tok.pos != GrammaticalCategory.PUNCT]
+
+    cum = 0
+    for i, w in enumerate(words):
+        metric_syll = (
+            syll_info.token_syllables[i]
+            if i < len(syll_info.token_syllables)
+            else None
+        )
+        if metric_syll is None:
+            return None
+
+        prev_cum = cum
+        new_cum = cum + metric_syll
+        cum = new_cum
+
+        if not (prev_cum < cut <= new_cum):
+            continue
+
+        best = w.best_prononciation
+        base_syll = best.nb_syll if best is not None else metric_syll
+        has_unelided_e = metric_syll == base_syll + 1
+        next_word_tok = words[i + 1] if i + 1 < len(words) else None
+
+        tok_pos = pos_in_tokens.get(w.index, -1)
+        following_punct: Token | None = None
+        if 0 <= tok_pos < len(verse.tokens) - 1:
+            cand_punct = verse.tokens[tok_pos + 1]
+            if cand_punct.pos == GrammaticalCategory.PUNCT:
+                following_punct = cand_punct
+
+        if new_cum > cut:
+            if has_unelided_e and prev_cum + base_syll == cut:
+                status = "e_muet_post_cut"
+            else:
+                status = "mid_word"
+        else:
+            if has_unelided_e:
+                status = "e_muet_at_cut"
+            elif following_punct is None and (
+                w.pos in _PROCLITIC_POS
+                or (
+                    w.pos == GrammaticalCategory.PRON
+                    and not w.token.startswith("-")
+                    and w.token.lower() in _ATONIC_CLITIC_PRONS
+                )
+            ):
+                status = "proclitic"
+            else:
+                status = "valid"
+
+        off = token_offsets.get(w.index)
+        start = off[0] if off is not None else None
+        end = off[1] if off is not None else None
+
+        cut_char: int | None = None
+        if status in ("valid", "e_muet_at_cut", "proclitic"):
+            if following_punct is not None:
+                p_off = token_offsets.get(following_punct.index)
+                cut_char = p_off[1] if p_off is not None else end
+            else:
+                cut_char = end
+
+        return Caesura(
+            verse_index=verse.index,
+            line_number=verse.line_number,
+            meter=meter,
+            cut_syllable=cut,
+            status=status,
+            is_valid=(status == "valid"),
+            word=w.token,
+            next_word=next_word_tok.token if next_word_tok is not None else None,
+            cut_char=cut_char,
+            start=start,
+            end=end,
+        )
+
+    return None

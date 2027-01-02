@@ -354,3 +354,50 @@ def test_analyze_form_hiatus_metric_oral_and_haiku():
         syllable_mode=SyllableMode.METRIC,
     )
     assert not any(i.category == IssueCategory.HIATUS for i in haiku_res.issues)
+
+
+def test_form_analyzer_caesura_warnings_and_free_mode():
+    from metrum.core.parser import PoemParser
+    from metrum.core.phonetics import enrich_poem_phonetics
+    from metrum.core.prosody import count_verse_syllables
+    from metrum.core.tokenizer import tokenize_poem
+
+    poem = PoemParser.parse(
+        "La Nature est un temple où de vivants piliers\n"
+        "Il regarde la merveilleuse aurore d'or\n"
+        "Sur le vieux pont de bois chante le vent"
+    )
+    tokenize_poem(poem)
+    enrich_poem_phonetics(poem)
+    rhymes = analyze_rhymes(poem)
+    metric_sylls = [
+        count_verse_syllables(v, SyllableMode.METRIC)
+        for s in poem.stanzas
+        for v in s.verses
+    ]
+
+    free_res = analyze_form(
+        poem, rhymes, metric_sylls, syllable_mode=SyllableMode.METRIC
+    )
+    assert len(free_res.caesuras) == 3
+    assert free_res.caesuras[0].is_valid is True
+    assert free_res.caesuras[1].is_valid is False
+    assert free_res.caesuras[1].status == "mid_word"
+    assert free_res.caesuras[2].is_valid is True
+    assert free_res.issues == []
+
+    target_res = analyze_form(
+        poem,
+        rhymes,
+        metric_sylls,
+        target_form="libre",
+        target_meter=12,
+        syllable_mode=SyllableMode.METRIC,
+    )
+    assert any(
+        i.category == IssueCategory.CAESURA
+        and i.severity == IssueSeverity.WARNING
+        and i.line_number == 2
+        and "merveilleuse" in i.message
+        for i in target_res.issues
+    )
